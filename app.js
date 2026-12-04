@@ -268,7 +268,7 @@ function selectedItem() {
 // Affiches : le navigateur choisit la plus petite taille suffisante pour l'écran
 // (w154 ≈ 15 Ko, w185 ≈ 21 Ko au lieu de w342 ≈ 52 Ko). TMDB les sert en WebP automatiquement.
 const POSTER_SRCSET = (p) => `${IMG}w92${p} 92w, ${IMG}w154${p} 154w, ${IMG}w185${p} 185w`;
-const POSTER_SIZES = '(min-width: 860px) 130px, (min-width: 600px) 115px, 25vw';
+const POSTER_SIZES = '(min-width: 860px) 160px, (min-width: 600px) 140px, 30vw';
 function poster(item) {
   return item.poster
     ? `<img src="${IMG}w154${item.poster}" srcset="${POSTER_SRCSET(item.poster)}" sizes="${POSTER_SIZES}"
@@ -323,6 +323,11 @@ function renderNow() {
   el.listCount.textContent = list.length ? `${list.length} titre${list.length > 1 ? 's' : ''}` : '';
   $('#clearList').hidden = !list.length;
   const sel = selectedItem();
+  // Vue normale : Ma liste en haut, recommandations en dessous.
+  // Titre sélectionné : écran partagé, Ma liste à gauche et ses équivalents à droite.
+  el.home.classList.toggle('split', !!sel);
+  el.myList.className = sel ? 'mini-grid' : 'rail';
+  el.reco.className = sel ? 'mini-grid' : 'grid';
   if (!sel) state.selected[type] = null;
   setHTML(el.myList, list.length
     ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
@@ -674,7 +679,12 @@ function selectItem(id) {
   state.genre[state.type] = null;
   if (id) fetchReco(state.type, id); // au cas où ses recos ne sont pas encore chargées
   render();
-  $('.pane-right').scrollTo({ top: 0, behavior: 'smooth' });
+  // après le rendu : on cale l'écran sur la zone Ma liste / équivalents
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.scrollTo({ top: Math.max(0, el.home.offsetTop - 84), behavior: 'smooth' });
+    $('.pane-right').scrollTop = 0;
+    if (id) el.myList.querySelector('.tile.selected')?.scrollIntoView({ block: 'nearest' });
+  }));
 }
 
 $('#recoReset').addEventListener('click', () => selectItem(null));

@@ -849,14 +849,14 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 .toggle input:focus-visible + .box { outline: 2px solid var(--text); outline-offset: 2px; }
 .checking { grid-column: 1 / -1; text-align: center; padding: 6px 0; }
 
-/* ---------- Écran partagé : Ma liste à gauche, équivalents à droite ---------- */
+/* ---------- Écran partagé (seulement quand un titre de Ma liste est sélectionné) ---------- */
 .split {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   align-items: start;
 }
-.pane {
+.split .pane {
   position: sticky;
   top: 76px;                         /* sous la barre de recherche */
   max-height: calc(100dvh - 76px - 96px - env(safe-area-inset-bottom)); /* au-dessus des onglets */
@@ -866,9 +866,9 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
   padding-bottom: 12px;
   min-width: 0;
 }
-.pane-left { padding-right: 12px; border-right: 1px solid var(--line); }
-.pane .row-head { flex-wrap: wrap; gap: 6px; margin-top: 0; }
-.pane .row-head h2 { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.split .pane-left { padding-right: 12px; border-right: 1px solid var(--line); }
+.split .pane .row-head { flex-wrap: wrap; gap: 6px; margin-top: 0; }
+.split .pane .row-head h2 { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pick-hint { font-size: 12px; margin: -6px 0 10px; }
 
 .mini-grid {
@@ -901,25 +901,30 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 }
 
 /* filtres plus compacts dans la colonne */
-.pane .filters { gap: 6px; }
-.pane .toggle { padding: 6px 10px 6px 8px; font-size: 12px; }
-.pane .chips { margin: 0 0 12px; padding: 0; }
-.pane .chip { padding: 6px 11px; font-size: 12px; }
-.pane .more { font-size: 13px; height: 42px; }
+.split .pane .filters { gap: 6px; }
+.split .pane .toggle { padding: 6px 10px 6px 8px; font-size: 12px; }
+.split .pane .chips { margin: 0 0 12px; padding: 0; }
+.split .pane .chip { padding: 6px 11px; font-size: 12px; }
+.split .pane .more { font-size: 13px; height: 42px; }
 
 @media (min-width: 600px) {
   .split { gap: 20px; }
-  .pane-left { padding-right: 20px; }
+  .split .pane-left { padding-right: 20px; }
   .mini-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 16px 12px; }
   .mini-grid .tile .name { font-size: 12px; }
-  .pane .row-head h2 { font-size: 19px; }
+  .split .pane .row-head h2 { font-size: 19px; }
 }
 
 /* ---------- Performances ---------- */
 /* Les affiches hors écran ne sont ni mises en page ni peintes tant qu'on n'y fait pas défiler */
 .mini-grid .tile { content-visibility: auto; contain-intrinsic-size: auto 150px; }
-.pane { contain: layout paint; -webkit-overflow-scrolling: touch; }
+.split .pane { contain: layout paint; -webkit-overflow-scrolling: touch; }
 /* Supprime le délai de toucher et le zoom double-tap sur les éléments interactifs */
 button, a, label, .card { touch-action: manipulation; }
 /* Animations d'apparition seulement sur les premières affiches (évite des centaines d'animations) */
 .mini-grid .tile:nth-child(n+13) { animation: none; }
+/* mêmes optimisations pour la vue normale (rangée Ma liste + grille Pour toi) */
+.grid .tile { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+.grid .tile:nth-child(n+13), .rail .tile:nth-child(n+9) { animation: none; }
+/* Ma liste en rangée : les affiches sont cliquables pour ouvrir l'écran partagé */
+.rail .tile .card { cursor: pointer; }
