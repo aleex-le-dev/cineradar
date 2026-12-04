@@ -38,6 +38,8 @@ const state = {
   pending: new Set(),
   results: [],
   recoLimit: RECO_PAGE,
+  genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
+  genreNames: {},                     // id TMDB -> nom en français
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
 };
 
@@ -45,7 +47,7 @@ const state = {
 const $ = (s) => document.querySelector(s);
 const el = {
   q: $('#q'), clearQ: $('#clearQ'), results: $('#results'), home: $('#home'),
-  myList: $('#myList'), listCount: $('#listCount'), reco: $('#reco'),
+  myList: $('#myList'), listCount: $('#listCount'), reco: $('#reco'), genres: $('#genres'),
   sheet: $('#sheet'), sheetBody: $('#sheetBody'), toast: $('#toast'),
   keyDialog: $('#keyDialog'), keyForm: $('#keyForm'), keyInput: $('#keyInput'), keyError: $('#keyError'),
   imp: $('#importDialog'), impFile: $('#impFile'), impInfo: $('#impInfo'), impProfile: $('#impProfile'),
@@ -72,6 +74,7 @@ function norm(m) {
     vote: Math.round((m.vote_average || 0) * 10) / 10,
     votes: m.vote_count || 0,
     overview: m.overview || '',
+    genres: m.genre_ids || m.genres?.map((g) => g.id) || [],
   };
 }
 
@@ -123,7 +126,8 @@ function tmdb(path, params = {}, { priority = false } = {}) {
 async function fetchReco(type, id) {
   const key = k(id, type);
   const cached = state.reco[key];
-  if ((cached && Date.now() - cached.t < CACHE_TTL) || state.pending.has(key)) return;
+  // v2 = recos avec genres (les anciens caches sont rechargés)
+  if ((cached && cached.v === 2 && Date.now() - cached.t < CACHE_TTL) || state.pending.has(key)) return;
 
   state.pending.add(key);
   render();
@@ -140,7 +144,7 @@ async function fetchReco(type, id) {
       .map(norm)
       .filter((r) => r.poster && !seen.has(r.id) && seen.add(r.id))
       .map(({ overview, ...r }) => r); // le résumé est chargé à l'ouverture de la fiche (cache plus léger)
-    state.reco[key] = { t: Date.now(), items };
+    state.reco[key] = { v: 2, t: Date.now(), items };
     saveRecoSoon();
   } catch (e) {
     if (e.message !== '401') console.warn('Recos indisponibles pour', key, e);
@@ -254,10 +258,20 @@ function renderNow() {
   $('#clearList').hidden = !list.length;
   el.myList.innerHTML = list.length
     ? list.map((i) => tile(i, 'list')).join('')
-    : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`;
+    : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ta liste Netflix ou Prime Video</button></div>`;
 
-  // Recommandations
-  const reco = computeReco();
+  // Recommandations + filtre par catégorie
+  const all = computeReco();
+  const counts = new Map();
+  for (const r of all) for (const g of r.genres || []) if (state.genreNames[g]) counts.set(g, (counts.get(g) || 0) + 1);
+  if (state.genre[type] && !counts.has(state.genre[type])) state.genre[type] = null;
+  const current = state.genre[type];
+  el.genres.hidden = counts.size < 2;
+  el.genres.innerHTML = `<button class="chip ${current ? '' : 'on'}" data-genre="">Tout <span>${all.length}</span></button>`
+    + [...counts].sort((a, b) => b[1] - a[1]).map(([g, n]) =>
+      `<button class="chip ${current === g ? 'on' : ''}" data-genre="${g}">${esc(state.genreNames[g])} <span>${n}</span></button>`).join('');
+  const reco = current ? all.filter((r) => r.genres?.includes(current)) : all;
+
   const loading = [...state.pending].some((p) => p.startsWith(type + ':'));
   if (reco.length) {
     const shown = reco.slice(0, state.recoLimit);
@@ -351,7 +365,9 @@ function openSheet(item, type = state.type) {
         ${item.year ? `<span>${item.year}</span>` : ''}
       </div>
       <p id="sheetOverview">${item.overview ? esc(item.overview) : '<span class="muted">Chargement du résumé…</span>'}</p>
+      <div id="sheetInfo" class="info"></div>
       <div id="sheetWatch" class="watch"><span class="muted">Recherche des plateformes…</span></div>
+      <div id="sheetCast" class="cast"></div>
       <button class="btn ${on ? 'ghost' : ''}" data-toggle="${item.id}" data-type="${type}">
         ${on ? ICON.x + ' Retirer de ma liste' : ICON.plus + ' Ajouter à ma liste'}
       </button>
@@ -359,15 +375,19 @@ function openSheet(item, type = state.type) {
   el.sheet.classList.add('open');
   el.sheet.setAttribute('aria-hidden', 'false');
 
-  if (!item.overview) {
-    tmdb(`/${type}/${item.id}`, {}, { priority: true })
-      .then((d) => { item.overview = d.overview || ''; })
-      .catch(() => {})
-      .finally(() => {
-        if (el.sheet.dataset.id !== String(item.id)) return;
-        $('#sheetOverview').innerHTML = item.overview ? esc(item.overview) : '<span class="muted">Pas de résumé disponible.</span>';
-      });
-  }
+  // Détails : résumé, langues, durée, réalisateur, acteurs (un seul appel TMDB)
+  getDetails(type, item.id)
+    .then((d) => {
+      if (!item.overview) item.overview = d.overview || '';
+      if (el.sheet.dataset.id !== String(item.id)) return;
+      $('#sheetOverview').innerHTML = item.overview ? esc(item.overview) : '<span class="muted">Pas de résumé disponible.</span>';
+      $('#sheetInfo').innerHTML = infoHTML(d, type);
+      $('#sheetCast').innerHTML = castHTML(d);
+    })
+    .catch(() => {
+      if (el.sheet.dataset.id !== String(item.id) || item.overview) return;
+      $('#sheetOverview').innerHTML = '<span class="muted">Pas de résumé disponible.</span>';
+    });
 
   getProviders(type, item.id)
     .then((p) => renderProviders(p))
@@ -377,6 +397,76 @@ function openSheet(item, type = state.type) {
     if (el.sheet.dataset.id !== String(item.id)) return;
     $('#sheetWatch').innerHTML = providersHTML(p);
   }
+}
+
+// ---------- Infos détaillées : langue, durée, réalisation, acteurs ----------
+const detailsCache = new Map();
+function getDetails(type, id) {
+  const key = k(id, type);
+  if (!detailsCache.has(key)) {
+    detailsCache.set(key, tmdb(`/${type}/${id}`, { append_to_response: type === 'tv' ? 'credits,aggregate_credits' : 'credits' }, { priority: true })
+      .catch((e) => { detailsCache.delete(key); throw e; }));
+  }
+  return detailsCache.get(key);
+}
+
+const langNames = new Intl.DisplayNames(['fr'], { type: 'language' });
+function langName(code) {
+  if (!code || code === 'xx') return '';
+  try {
+    const n = langNames.of(code);
+    return n && n !== code ? n[0].toUpperCase() + n.slice(1) : code.toUpperCase();
+  } catch { return code.toUpperCase(); }
+}
+
+function duration(min) {
+  if (!min) return '';
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
+}
+
+function infoHTML(d, type) {
+  const rows = [];
+  if (d.genres?.length) rows.push(['Genre', d.genres.map((g) => g.name).join(', ')]);
+  const original = langName(d.original_language);
+  if (original) rows.push(['Langue originale', original]);
+  const spoken = [...new Set((d.spoken_languages || []).map((l) => langName(l.iso_639_1)).filter(Boolean))];
+  if (spoken.length > 1 || (spoken.length === 1 && spoken[0] !== original)) rows.push(['Langues parlées', spoken.join(', ')]);
+  if (type === 'movie') {
+    if (d.runtime) rows.push(['Durée', duration(d.runtime)]);
+    const dir = (d.credits?.crew || []).filter((c) => c.job === 'Director').map((c) => c.name);
+    if (dir.length) rows.push([dir.length > 1 ? 'Réalisation' : 'Réalisateur', dir.join(', ')]);
+  } else {
+    const s = d.number_of_seasons, e = d.number_of_episodes;
+    if (s) rows.push(['Saisons', `${s} saison${s > 1 ? 's' : ''}${e ? ` · ${e} épisodes` : ''}`]);
+    if (d.episode_run_time?.[0]) rows.push(['Épisode', duration(d.episode_run_time[0])]);
+    if (d.created_by?.length) rows.push(['Créée par', d.created_by.map((c) => c.name).join(', ')]);
+    if (d.status) rows.push(['Statut', { 'Returning Series': 'En cours', Ended: 'Terminée', Canceled: 'Annulée', 'In Production': 'En production' }[d.status] || d.status]);
+  }
+  const country = d.origin_country?.[0] || d.production_countries?.[0]?.iso_3166_1;
+  if (country) {
+    try { rows.push(['Pays', new Intl.DisplayNames(['fr'], { type: 'region' }).of(country)]); } catch { /* code inconnu */ }
+  }
+  return rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('');
+}
+
+function castHTML(d) {
+  // Séries : distribution de toutes les saisons (credits ne donne que la dernière)
+  const cast = (d.aggregate_credits?.cast?.length ? d.aggregate_credits.cast : d.credits?.cast || [])
+    .slice(0, 15)
+    .map((c) => ({ ...c, character: c.character || c.roles?.[0]?.character || '' }));
+  if (!cast.length) return '';
+  return `<h4>Acteurs</h4>
+    <div class="cast-rail">
+      ${cast.map((c) => `
+        <div class="actor">
+          ${c.profile_path
+            ? `<img src="${IMG}w185${c.profile_path}" alt="" loading="lazy">`
+            : `<div class="ph">${esc((c.name || '?')[0])}</div>`}
+          <b>${esc(c.name)}</b>
+          ${c.character ? `<span>${esc(c.character)}</span>` : ''}
+        </div>`).join('')}
+    </div>`;
 }
 
 // ---------- Où regarder (TMDB / JustWatch, France) ----------
@@ -442,6 +532,13 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet
 document.querySelector('main').addEventListener('click', (e) => {
   if (e.target.closest('[data-import]')) return openImport();
 
+  const chip = e.target.closest('[data-genre]');
+  if (chip) {
+    state.genre[state.type] = chip.dataset.genre ? +chip.dataset.genre : null;
+    state.recoLimit = RECO_PAGE;
+    return render();
+  }
+
   if (e.target.closest('[data-more]')) {
     state.recoLimit += RECO_PAGE;
     return render();
@@ -506,12 +603,14 @@ function parseCSV(text) {
   return rows.filter((r) => r.some((x) => x.trim()));
 }
 
-function readNetflixCSV(text) {
+// Lit un CSV Netflix ou Prime Video : on cherche la colonne du titre, quel que soit son nom exact
+function readTitlesCSV(text) {
   const rows = parseCSV(text);
   if (rows.length < 2) return [];
   const head = rows[0].map((h) => h.trim().toLowerCase());
   const col = (...names) => head.findIndex((h) => names.includes(h));
-  const iTitle = col('title name', 'title', 'titre');
+  let iTitle = col('series title', 'series name', 'title name', 'title', 'titre', 'video title', 'program title', 'content title', 'name');
+  if (iTitle < 0) iTitle = head.findIndex((h) => /(title|titre)/.test(h) && !/(id|asin|type|url|episode)/.test(h));
   if (iTitle < 0) return [];
   const iProfile = col('profile name');
   const iSupp = col('supplemental video type'); // bandes-annonces, bonus…
@@ -525,12 +624,14 @@ function readNetflixCSV(text) {
 // "Lupin : Partie 1 : Chapitre 3" -> série "Lupin" ; "Mission: Impossible - Fallout" -> titre entier
 // Pas de \b ici : en JavaScript il ne reconnaît pas les lettres accentuées ("Épisode" n'était pas détecté)
 const EPISODE = /(?<!\p{L})(saisons?|seasons?|parties?|parts?|volumes?|vol\.|chapitres?|chapters?|épisodes?|episodes?|ép\.|ep\.|série limitée|mini-série|limited series|livres?|books?|collection|tome)(?!\p{L})/iu;
+// Séparateurs : "Lupin : Partie 1" (Netflix), "The Boys - Saison 1" ou "The Boys, Season 1" (Prime Video)
 function toCandidate(title) {
-  const parts = title.split(/\s*:\s+/);
-  if (parts.length >= 3 || (parts.length === 2 && EPISODE.test(parts[1]))) {
-    return { query: parts[0], tv: true };
-  }
-  return { query: title, tv: false, alt: parts.length > 1 ? parts[0] : null };
+  const parts = title.split(/\s*:\s+|\s+[-–—]\s+|,\s+/);
+  const ep = parts.findIndex((p, i) => i > 0 && EPISODE.test(p));
+  if (ep > 0) return { query: parts.slice(0, ep).join(' : '), alt: parts[0], tv: true };
+  const colon = title.split(/\s*:\s+/);
+  if (colon.length >= 3) return { query: colon[0], tv: true };
+  return { query: title, tv: false, alt: colon.length > 1 ? colon[0] : null };
 }
 
 function buildCandidates(entries) {
@@ -564,8 +665,11 @@ function bestMatch(results, query) {
 
 async function matchCandidate(c) {
   if (c.tv) {
-    const r = bestMatch((await tmdb('/search/tv', { query: c.query })).results, c.query);
-    return r ? { type: 'tv', item: norm(r) } : null;
+    for (const query of [...new Set([c.query, c.alt].filter(Boolean))]) {
+      const r = bestMatch((await tmdb('/search/tv', { query })).results, query);
+      if (r) return { type: 'tv', item: norm(r) };
+    }
+    return null;
   }
   for (const query of [c.query, c.alt].filter(Boolean)) {
     const results = (await tmdb('/search/multi', { query, include_adult: false })).results
@@ -580,6 +684,12 @@ function setImportStep(step) {
   el.imp.querySelectorAll('[data-step]').forEach((s) => { s.hidden = s.dataset.step !== String(step); });
 }
 
+// Choix de la source dans la fenêtre d'import : Netflix ou Prime Video
+el.imp.querySelectorAll('[data-source]').forEach((b) => b.addEventListener('click', () => {
+  el.imp.querySelectorAll('[data-source]').forEach((x) => x.classList.toggle('on', x === b));
+  el.imp.querySelectorAll('[data-source-help]').forEach((h) => { h.hidden = h.dataset.sourceHelp !== b.dataset.source; });
+}));
+
 function openImport() {
   imported = [];
   el.impFile.value = '';
@@ -593,11 +703,11 @@ function openImport() {
 el.impFile.addEventListener('change', async () => {
   const files = [...el.impFile.files];
   if (!files.length) return;
-  imported = (await Promise.all(files.map((f) => f.text()))).flatMap(readNetflixCSV);
+  imported = (await Promise.all(files.map((f) => f.text()))).flatMap(readTitlesCSV);
 
   el.impInfo.hidden = false;
   if (!imported.length) {
-    el.impInfo.textContent = "Aucun titre trouvé. Vérifie qu'il s'agit bien d'un fichier CSV exporté depuis Netflix.";
+    el.impInfo.textContent = "Aucun titre trouvé. Vérifie qu'il s'agit bien d'un fichier CSV exporté depuis Netflix ou Prime Video.";
     el.impGo.hidden = true;
     el.impProfile.hidden = true;
     return;
@@ -849,9 +959,24 @@ document.addEventListener('click', (e) => {
 $('#logoutBtn').addEventListener('click', logout);
 
 // ---------- Démarrage ----------
+// Noms des catégories en français (films + séries)
+let genresLoaded = false;
+async function loadGenres() {
+  if (genresLoaded) return;
+  genresLoaded = true;
+  try {
+    const [m, t] = await Promise.all([tmdb('/genre/movie/list'), tmdb('/genre/tv/list')]);
+    for (const g of [...m.genres, ...t.genres]) state.genreNames[g.id] = g.name;
+    render();
+  } catch {
+    genresLoaded = false; // nouvel essai au prochain démarrage
+  }
+}
+
 function startApp() {
   render();
   if (!state.key) return askKey();
+  loadGenres();
   // charge les recos manquantes : catégorie active d'abord
   const other = state.type === 'movie' ? 'tv' : 'movie';
   for (const t of [state.type, other]) for (const i of state.lists[t]) fetchReco(t, i.id);

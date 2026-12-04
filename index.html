@@ -11,9 +11,9 @@
   <header class="top wrap">
     <div class="brand">ciné<span>radar</span></div>
     <div class="actions">
-      <button id="importBtn" class="pill-btn" aria-label="Importer depuis Netflix">
+      <button id="importBtn" class="pill-btn" aria-label="Importer depuis Netflix ou Prime Video">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
-        Importer Netflix
+        Importer
       </button>
       <button id="userBtn" class="avatar" aria-label="Mon compte" hidden></button>
       <div id="userMenu" class="user-menu" hidden>
@@ -61,6 +61,7 @@
         <h2>Pour toi</h2>
         <span class="muted">les mieux notés d'abord</span>
       </div>
+      <div id="genres" class="chips" hidden></div>
       <div id="reco" class="grid"></div>
     </section>
 
@@ -106,16 +107,33 @@
     </button>
 
     <div data-step="1">
-      <h3>Importer depuis Netflix</h3>
-      <p class="muted">Netflix ne permet pas de connexion directe. Exporte un fichier depuis ton compte, puis dépose-le ici.</p>
+      <h3>Importer ma liste</h3>
+      <p class="muted">Ces plateformes ne permettent pas de connexion directe. Exporte un fichier depuis ton compte, puis dépose-le ici.</p>
 
-      <a class="link-card" href="https://www.netflix.com/viewingactivity" target="_blank" rel="noopener">
-        <span>
-          <b>Historique de visionnage</b>
-          <small>Tout en bas de la page, clique sur « Tout télécharger »</small>
-        </span>
-        <span class="arrow">↗</span>
-      </a>
+      <div class="segmented" role="tablist">
+        <button class="on" data-source="netflix" role="tab">Netflix</button>
+        <button data-source="prime" role="tab">Prime Video</button>
+      </div>
+
+      <div data-source-help="netflix">
+        <a class="link-card" href="https://www.netflix.com/viewingactivity" target="_blank" rel="noopener">
+          <span>
+            <b>Historique de visionnage</b>
+            <small>Tout en bas de la page, clique sur « Tout télécharger »</small>
+          </span>
+          <span class="arrow">↗</span>
+        </a>
+      </div>
+
+      <div data-source-help="prime" hidden>
+        <a class="link-card" href="https://www.amazon.fr/hz/privacy-central/data-requests/preview.html" target="_blank" rel="noopener">
+          <span>
+            <b>Demander mes données Amazon</b>
+            <small>Choisis « Prime Video » et valide. Amazon t'envoie un mail avec un fichier ZIP (en général sous quelques jours). Dépose ici les fichiers CSV Prime Video : historique de visionnage et liste de souhaits.</small>
+          </span>
+          <span class="arrow">↗</span>
+        </a>
+      </div>
 
       <label class="drop">
         <input id="impFile" type="file" accept=".csv,text/csv" multiple>
