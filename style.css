@@ -683,3 +683,27 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 }
 .watch-logos a:hover img { transform: scale(1.08); }
 .watch-credit { margin-top: 4px; font-size: 11px !important; color: #5a5a64 !important; }
+
+/* ---------- Suppression ---------- */
+.card .act.remove {
+  top: 6px;
+  right: 6px;
+  bottom: auto;
+  width: 28px;
+  height: 28px;
+  background: #000000cc;
+  border: 1px solid #ffffff30;
+}
+.card .act.remove:hover, .card .act.remove:active { background: var(--accent); border-color: var(--accent); }
+
+.row-tools { display: flex; align-items: center; gap: 12px; }
+.text-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: #ff4d5a18;
+  transition: background .2s;
+}
+.text-btn:hover { background: #ff4d5a30; }

@@ -212,7 +212,7 @@ function poster(item, size = 'w342') {
 function tile(item, mode) {
   state.index.set(k(item.id), item);
   const act = mode === 'list'
-    ? `<span class="act" data-remove="${item.id}" aria-label="Retirer">${ICON.x}</span>`
+    ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
     : `<span class="act" data-add="${item.id}" aria-label="Ajouter">${ICON.plus}</span>`;
   const hits = item.hits > 1 ? `<span class="hits" title="Recommandé par ${item.hits} titres de ta liste">×${item.hits}</span>` : '';
   return `
@@ -243,6 +243,7 @@ function renderNow() {
   // Ma liste
   const list = [...state.lists[type]].sort(byRating);
   el.listCount.textContent = list.length ? `${list.length} titre${list.length > 1 ? 's' : ''}` : '';
+  $('#clearList').hidden = !list.length;
   el.myList.innerHTML = list.length
     ? list.map((i) => tile(i, 'list')).join('')
     : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`;
@@ -340,7 +341,7 @@ function openSheet(item) {
       <p id="sheetOverview">${item.overview ? esc(item.overview) : '<span class="muted">Chargement du résumé…</span>'}</p>
       <div id="sheetWatch" class="watch"><span class="muted">Recherche des plateformes…</span></div>
       <button class="btn ${on ? 'ghost' : ''}" data-toggle="${item.id}">
-        ${on ? ICON.check + ' Dans ma liste' : ICON.plus + ' Ajouter à ma liste'}
+        ${on ? ICON.x + ' Retirer de ma liste' : ICON.plus + ' Ajouter à ma liste'}
       </button>
     </div>`;
   el.sheet.classList.add('open');
@@ -668,7 +669,19 @@ el.keyForm.addEventListener('submit', async (e) => {
   startApp();
 });
 
-$('#settingsBtn').addEventListener('click', () => askKey());
+// ---------- Vider la liste ----------
+$('#clearList').addEventListener('click', () => {
+  const type = state.type;
+  const n = state.lists[type].length;
+  if (!n) return;
+  const what = type === 'movie' ? `tes ${n} film${n > 1 ? 's' : ''}` : `tes ${n} série${n > 1 ? 's' : ''}`;
+  if (!confirm(`Vider ta liste ? ${what[0].toUpperCase() + what.slice(1)} seront retirés.`)) return;
+  state.lists[type] = [];
+  saveLists();
+  saveReco();
+  render();
+  toast('Liste vidée');
+});
 
 // ---------- Compte : connexion Google + liste sur le serveur (api.php) ----------
 let googleClientId = '';
@@ -718,14 +731,17 @@ function authError(msg) {
   el.authError.hidden = !msg;
 }
 
-async function showLogin(error = '') {
+async function showLogin(error = '', withGoogle = true) {
   state.user = null;
   state.lists = { movie: [], tv: [] };
   renderUser();
   render();
+  closeSheet();
+  if (el.imp.open) el.imp.close();
   el.auth.hidden = false;
   document.body.classList.add('locked');
   authError(error);
+  if (!withGoogle) return;
   try {
     await loadGoogle();
     google.accounts.id.initialize({ client_id: googleClientId, callback: onGoogleCredential, ux_mode: 'popup' });
@@ -816,16 +832,15 @@ function startApp() {
   for (const t of [state.type, other]) for (const i of state.lists[t]) fetchReco(t, i.id);
 }
 
+// Connexion Google obligatoire : rien n'est affiché tant qu'on n'est pas connecté
 async function boot() {
-  render();
   try {
     googleClientId = (await api('config')).clientId || '';
   } catch {
-    googleClientId = ''; // pas de serveur PHP (ex. index.html ouvert en local) : mode local
+    return showLogin('Serveur indisponible : le site doit être ouvert en ligne (https://pandou.salutalex.fr).', false);
   }
   if (!googleClientId) {
-    state.lists = store.get('lists', { movie: [], tv: [] });
-    return startApp();
+    return showLogin('La connexion Google n’est pas encore configurée sur le serveur.', false);
   }
   try {
     await enter(await api('me'));
