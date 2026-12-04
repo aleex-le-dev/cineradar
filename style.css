@@ -720,3 +720,6 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 .love + .credit { margin-top: 10px; }
 .auth .love { margin-top: 36px; }
 @keyframes beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } }
+
+/* Bouton Google : le thème sombre de la page fait peindre un fond blanc derrière l'iframe */
+.g-btn, .g-btn iframe { color-scheme: normal; background: transparent; }
