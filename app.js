@@ -682,8 +682,11 @@ function selectItem(id) {
   // après le rendu : on cale l'écran sur la zone Ma liste / équivalents
   requestAnimationFrame(() => requestAnimationFrame(() => {
     window.scrollTo({ top: Math.max(0, el.home.offsetTop - 84), behavior: 'smooth' });
-    $('.pane-right').scrollTop = 0;
-    if (id) el.myList.querySelector('.tile.selected')?.scrollIntoView({ block: 'nearest' });
+    // grand écran seulement : les colonnes y défilent séparément (sur mobile, c'est la page qui défile)
+    if (matchMedia('(min-width: 860px)').matches) {
+      $('.pane-right').scrollTop = 0;
+      if (id) el.myList.querySelector('.tile.selected')?.scrollIntoView({ block: 'nearest' });
+    }
   }));
 }
 

@@ -856,15 +856,19 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
   gap: 12px;
   align-items: start;
 }
-.split .pane {
-  position: sticky;
-  top: 76px;                         /* sous la barre de recherche */
-  max-height: calc(100dvh - 76px - 96px - env(safe-area-inset-bottom)); /* au-dessus des onglets */
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding-bottom: 12px;
-  min-width: 0;
+/* Mobile : les colonnes défilent avec la page (rien de fixe) */
+.split .pane { padding-bottom: 12px; min-width: 0; }
+/* Grand écran : chaque colonne reste fixe sous la recherche et défile séparément */
+@media (min-width: 860px) {
+  .split .pane {
+    position: sticky;
+    top: 76px;
+    max-height: calc(100dvh - 76px - 96px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    contain: layout paint;
+  }
 }
 .split .pane-left { padding-right: 12px; border-right: 1px solid var(--line); }
 .split .pane .row-head { flex-wrap: wrap; gap: 6px; margin-top: 0; }
@@ -918,7 +922,6 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 /* ---------- Performances ---------- */
 /* Les affiches hors écran ne sont ni mises en page ni peintes tant qu'on n'y fait pas défiler */
 .mini-grid .tile { content-visibility: auto; contain-intrinsic-size: auto 150px; }
-.split .pane { contain: layout paint; -webkit-overflow-scrolling: touch; }
 /* Supprime le délai de toucher et le zoom double-tap sur les éléments interactifs */
 button, a, label, .card { touch-action: manipulation; }
 /* Animations d'apparition seulement sur les premières affiches (évite des centaines d'animations) */
