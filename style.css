@@ -723,3 +723,14 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 
 /* Bouton Google : le thème sombre de la page fait peindre un fond blanc derrière l'iframe */
 .g-btn, .g-btn iframe { color-scheme: normal; background: transparent; }
+
+.res .kind {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--surface-2);
+}

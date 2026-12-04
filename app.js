@@ -7,8 +7,8 @@ const CACHE_TTL = 3 * 24 * 3600 * 1000;    // 3 jours
 const RECO_PAGE = 60;                      // recos affichées par « Afficher plus »
 const IMPORT_MAX = 200;                    // titres max importés en une fois
 const LABEL = {
-  movie: { search: 'Ajouter un film à ma liste…', empty: 'Cherche un film que tu aimes pour commencer' },
-  tv:    { search: 'Ajouter une série à ma liste…', empty: 'Cherche une série que tu aimes pour commencer' },
+  movie: { search: 'Rechercher un film ou une série…', empty: 'Cherche un film que tu aimes pour commencer' },
+  tv:    { search: 'Rechercher un film ou une série…', empty: 'Cherche une série que tu aimes pour commencer' },
 };
 
 const ICON = {
@@ -172,17 +172,25 @@ function add(item, type = state.type, { silent = false } = {}) {
   return true;
 }
 
-function remove(id) {
-  const item = state.lists[state.type].find((i) => i.id === id);
-  state.lists[state.type] = state.lists[state.type].filter((i) => i.id !== id);
+function remove(id, type = state.type) {
+  const item = state.lists[type].find((i) => i.id === id);
+  state.lists[type] = state.lists[type].filter((i) => i.id !== id);
   saveLists();
   saveReco();
   if (item) toast(`« ${item.title} » retiré`);
   render();
 }
 
-function toggle(item) {
-  inList(item.id) ? remove(item.id) : add(item);
+function toggle(item, type = state.type) {
+  inList(item.id, type) ? remove(item.id, type) : add(item, type);
+}
+
+function setType(type) {
+  if (state.type === type) return;
+  state.type = type;
+  state.recoLimit = RECO_PAGE;
+  store.set('type', type);
+  render();
 }
 
 function computeReco() {
@@ -273,16 +281,16 @@ function renderResults() {
     return;
   }
   el.results.innerHTML = items.map((i) => {
-    state.index.set(k(i.id), i);
-    const on = inList(i.id);
+    state.index.set(k(i.id, i.type), i);
+    const on = inList(i.id, i.type);
     return `
-      <div class="res" data-open="${i.id}" role="button" tabindex="0">
+      <div class="res" data-open="${i.id}" data-type="${i.type}" role="button" tabindex="0">
         ${i.poster ? `<img class="thumb" src="${IMG}w92${i.poster}" alt="" loading="lazy">` : '<div class="thumb"></div>'}
         <div class="meta">
           <div class="t">${esc(i.title)}</div>
-          <div class="s">${i.year || '—'}${i.vote ? ` · <b>★ ${i.vote.toFixed(1)}</b>` : ''}</div>
+          <div class="s"><span class="kind">${i.type === 'tv' ? 'Série' : 'Film'}</span> ${i.year || '—'}${i.vote ? ` · <b>★ ${i.vote.toFixed(1)}</b>` : ''}</div>
         </div>
-        <button class="add ${on ? 'on' : ''}" data-add="${i.id}" aria-label="${on ? 'Dans ma liste' : 'Ajouter'}">${on ? ICON.check : ICON.plus}</button>
+        <button class="add ${on ? 'on' : ''}" data-add="${i.id}" data-type="${i.type}" aria-label="${on ? 'Dans ma liste' : 'Ajouter'}">${on ? ICON.check : ICON.plus}</button>
       </div>`;
   }).join('');
 }
@@ -294,9 +302,13 @@ const runSearch = debounce(async () => {
   if (!query) return;
   const seq = ++searchSeq;
   try {
-    const data = await tmdb(`/search/${state.type}`, { query, include_adult: false }, { priority: true });
+    // Films ET séries : "Gossip Girl" doit se trouver même depuis l'onglet Films
+    const data = await tmdb('/search/multi', { query, include_adult: false }, { priority: true });
     if (seq !== searchSeq) return; // une recherche plus récente a été lancée
-    state.results = data.results.map(norm).slice(0, 12);
+    state.results = data.results
+      .filter((r) => r.media_type === 'movie' || r.media_type === 'tv')
+      .slice(0, 15)
+      .map((r) => ({ ...norm(r), type: r.media_type }));
     renderResults();
   } catch (e) {
     if (e.message !== '401') toast('Recherche impossible');
@@ -325,9 +337,9 @@ el.q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSearch(
 el.clearQ.addEventListener('click', () => { closeSearch(); el.q.focus(); });
 
 // ---------- Fiche détail ----------
-function openSheet(item) {
-  const on = inList(item.id);
-  const type = state.type;
+function openSheet(item, type = state.type) {
+  if (!item) return;
+  const on = inList(item.id, type);
   el.sheet.dataset.id = item.id;
   el.sheetBody.innerHTML = `
     <div class="hero">${item.backdrop ? `<img src="${IMG}w780${item.backdrop}" alt="">` : ''}</div>
@@ -340,7 +352,7 @@ function openSheet(item) {
       </div>
       <p id="sheetOverview">${item.overview ? esc(item.overview) : '<span class="muted">Chargement du résumé…</span>'}</p>
       <div id="sheetWatch" class="watch"><span class="muted">Recherche des plateformes…</span></div>
-      <button class="btn ${on ? 'ghost' : ''}" data-toggle="${item.id}">
+      <button class="btn ${on ? 'ghost' : ''}" data-toggle="${item.id}" data-type="${type}">
         ${on ? ICON.x + ' Retirer de ma liste' : ICON.plus + ' Ajouter à ma liste'}
       </button>
     </div>`;
@@ -417,9 +429,11 @@ el.sheet.addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) return closeSheet();
   const t = e.target.closest('[data-toggle]');
   if (t) {
-    toggle(state.index.get(k(+t.dataset.toggle)));
+    const type = t.dataset.type || state.type;
+    toggle(state.index.get(k(+t.dataset.toggle, type)), type);
     closeSheet();
     if (!el.results.hidden) closeSearch();
+    setType(type); // un ajout de série depuis l'onglet Films bascule sur Séries
   }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
@@ -438,17 +452,21 @@ document.querySelector('main').addEventListener('click', (e) => {
 
   const ad = e.target.closest('[data-add]');
   if (ad) {
-    const item = state.index.get(k(+ad.dataset.add));
+    const type = ad.dataset.type || state.type;
+    add(state.index.get(k(+ad.dataset.add, type)), type);
     if (!el.results.hidden) {
-      add(item);
       closeSearch();
+      setType(type);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else add(item);
+    }
     return;
   }
 
   const op = e.target.closest('[data-open]');
-  if (op) openSheet(state.index.get(k(+op.dataset.open)));
+  if (op) {
+    const type = op.dataset.type || state.type;
+    openSheet(state.index.get(k(+op.dataset.open, type)), type);
+  }
 });
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
@@ -505,7 +523,8 @@ function readNetflixCSV(text) {
 }
 
 // "Lupin : Partie 1 : Chapitre 3" -> série "Lupin" ; "Mission: Impossible - Fallout" -> titre entier
-const EPISODE = /\b(saison|season|partie|part|volume|vol\.|chapitre|chapter|épisode|episode|série limitée|mini-série|limited series|livre|book|collection)\b/i;
+// Pas de \b ici : en JavaScript il ne reconnaît pas les lettres accentuées ("Épisode" n'était pas détecté)
+const EPISODE = /(?<!\p{L})(saisons?|seasons?|parties?|parts?|volumes?|vol\.|chapitres?|chapters?|épisodes?|episodes?|ép\.|ep\.|série limitée|mini-série|limited series|livres?|books?|collection|tome)(?!\p{L})/iu;
 function toCandidate(title) {
   const parts = title.split(/\s*:\s+/);
   if (parts.length >= 3 || (parts.length === 2 && EPISODE.test(parts[1]))) {
@@ -530,11 +549,17 @@ function buildCandidates(entries) {
 // Compare sans casse, accents ni ponctuation : "Mission : Impossible" == "mission impossible"
 const simplify = (s = '') => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-// Titre identique en priorité (sinon "Dark" donnerait "Dark Shadows"), puis le plus populaire
+// Correspondance stricte : on n'ajoute jamais un titre "à peu près" (sinon des films inconnus arrivent dans la liste)
+//  1. titre identique (français ou original), le plus populaire d'abord ("Dark" -> la série Dark, pas "Dark Shadows")
+//  2. sinon un titre connu qui commence par la recherche ("Shadow and Bone" -> "Shadow and Bone : La saga Grisha")
 function bestMatch(results, query) {
   const q = simplify(query);
-  const same = (x) => [x.title, x.name, x.original_title, x.original_name].some((t) => t && simplify(t) === q);
-  return results.filter(same).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))[0] || results[0];
+  if (!q) return null;
+  const titles = (x) => [x.title, x.name, x.original_title, x.original_name].filter(Boolean).map(simplify);
+  const byVotes = (a, b) => (b.vote_count || 0) - (a.vote_count || 0);
+  return results.filter((x) => titles(x).includes(q)).sort(byVotes)[0]
+    || results.filter((x) => (x.vote_count || 0) >= 50 && titles(x).some((t) => t.startsWith(q + ' '))).sort(byVotes)[0]
+    || null;
 }
 
 async function matchCandidate(c) {
