@@ -276,6 +276,22 @@ function poster(item) {
     : `<div class="noimg">${esc(item.title)}</div>`;
 }
 
+// Titre sélectionné, affiché seul à gauche de ses recommandations
+function focusHTML(item) {
+  const p = item.poster;
+  return `
+    <button class="card focus-card" data-open="${item.id}" aria-label="Voir la fiche de ${esc(item.title)}">
+      ${p
+        ? `<img src="${IMG}w342${p}" srcset="${IMG}w185${p} 185w, ${IMG}w342${p} 342w, ${IMG}w500${p} 500w"
+            sizes="(min-width: 860px) 240px, 36vw" width="342" height="513" alt="" decoding="async">`
+        : `<div class="noimg">${esc(item.title)}</div>`}
+      ${item.vote ? `<span class="badge">${item.vote.toFixed(1)}</span>` : ''}
+    </button>
+    <h3>${esc(item.title)}</h3>
+    <p class="muted">${[item.year, item.votes ? `${item.votes.toLocaleString('fr-FR')} votes` : ''].filter(Boolean).join(' · ')}</p>
+    <button class="btn ghost" data-open="${item.id}">Voir la fiche</button>`;
+}
+
 // Ne touche au DOM que si le contenu a changé : évite de reconstruire les grilles
 // (et de redécoder les images) à chaque mise à jour pendant les chargements
 function setHTML(node, html) {
@@ -323,11 +339,11 @@ function renderNow() {
   el.listCount.textContent = list.length ? `${list.length} titre${list.length > 1 ? 's' : ''}` : '';
   $('#clearList').hidden = !list.length;
   const sel = selectedItem();
-  // Vue normale : Ma liste en haut, recommandations en dessous.
-  // Titre sélectionné : écran partagé, Ma liste à gauche et ses équivalents à droite.
-  el.home.classList.toggle('split', !!sel);
-  el.myList.className = sel ? 'mini-grid' : 'rail';
+  // Ma liste reste en haut. Titre sélectionné : sous la liste, lui seul à gauche et ses recommandations à droite.
+  $('#recoZone').classList.toggle('split', !!sel);
   el.reco.className = sel ? 'mini-grid' : 'grid';
+  $('#focus').hidden = !sel;
+  setHTML($('#focus'), sel ? focusHTML(sel) : '');
   if (!sel) state.selected[type] = null;
   setHTML(el.myList, list.length
     ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
@@ -335,9 +351,9 @@ function renderNow() {
   $('#pickHint').hidden = !list.length || !!sel;
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
-  $('#recoTitle').textContent = sel ? `Comme « ${sel.title} »` : 'Pour toi';
+  $('#recoTitle').textContent = sel ? 'Équivalents' : 'Pour toi';
   $('#recoReset').hidden = !sel;
-  $('#recoSub').textContent = sel ? 'Les équivalents les mieux notés' : "Les mieux notés d'abord";
+  $('#recoSub').textContent = "Les mieux notés d'abord";
 
   // Recommandations + filtres (animés, version française) + catégorie
   const raw = sel ? recoFor(sel.id) : computeReco();
@@ -679,14 +695,9 @@ function selectItem(id) {
   state.genre[state.type] = null;
   if (id) fetchReco(state.type, id); // au cas où ses recos ne sont pas encore chargées
   render();
-  // après le rendu : on cale l'écran sur la zone Ma liste / équivalents
+  // après le rendu : Ma liste en haut de l'écran, le titre choisi et ses recommandations juste dessous
   requestAnimationFrame(() => requestAnimationFrame(() => {
     window.scrollTo({ top: Math.max(0, el.home.offsetTop - 84), behavior: 'smooth' });
-    // grand écran seulement : les colonnes y défilent séparément (sur mobile, c'est la page qui défile)
-    if (matchMedia('(min-width: 860px)').matches) {
-      $('.pane-right').scrollTop = 0;
-      if (id) el.myList.querySelector('.tile.selected')?.scrollIntoView({ block: 'nearest' });
-    }
   }));
 }
 

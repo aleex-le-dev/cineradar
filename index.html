@@ -51,7 +51,6 @@
     <section id="results" class="results" hidden></section>
 
     <section id="home">
-      <div class="pane pane-left">
       <div class="row-head">
         <h2>Ma liste</h2>
         <span class="row-tools">
@@ -61,28 +60,31 @@
       </div>
       <p id="pickHint" class="pick-hint muted" hidden>Touche un titre pour voir ses équivalents</p>
       <div id="myList" class="rail"></div>
-      </div>
 
-      <div class="pane pane-right">
-      <div class="row-head">
-        <h2 id="recoTitle">Pour toi</h2>
-        <button id="recoReset" class="text-btn" hidden>✕ Fermer</button>
-      </div>
-      <p id="recoSub" class="pick-hint muted">Les mieux notés d'abord</p>
-      <div id="filters" class="filters" hidden>
-        <label class="toggle">
-          <input type="checkbox" id="fAnime">
-          <span class="box"></span>
-          Sans animés
-        </label>
-        <label class="toggle">
-          <input type="checkbox" id="fFr">
-          <span class="box"></span>
-          En français uniquement
-        </label>
-      </div>
-      <div id="genres" class="chips" hidden></div>
-      <div id="reco" class="grid"></div>
+      <!-- Titre sélectionné : lui seul à gauche, ses recommandations à droite -->
+      <div id="recoZone" class="reco-zone">
+        <aside id="focus" class="focus" hidden></aside>
+        <div class="reco-col">
+          <div class="row-head">
+            <h2 id="recoTitle">Pour toi</h2>
+            <button id="recoReset" class="text-btn" hidden>✕ Fermer</button>
+          </div>
+          <p id="recoSub" class="pick-hint muted">Les mieux notés d'abord</p>
+          <div id="filters" class="filters" hidden>
+            <label class="toggle">
+              <input type="checkbox" id="fAnime">
+              <span class="box"></span>
+              Sans animés
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="fFr">
+              <span class="box"></span>
+              En français uniquement
+            </label>
+          </div>
+          <div id="genres" class="chips" hidden></div>
+          <div id="reco" class="grid"></div>
+        </div>
       </div>
     </section>
 

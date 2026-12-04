@@ -849,31 +849,29 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 .toggle input:focus-visible + .box { outline: 2px solid var(--text); outline-offset: 2px; }
 .checking { grid-column: 1 / -1; text-align: center; padding: 6px 0; }
 
-/* ---------- Écran partagé (seulement quand un titre de Ma liste est sélectionné) ---------- */
-.split {
+/* ---------- Titre sélectionné : lui seul à gauche, ses recommandations à droite ---------- */
+.reco-zone.split {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+  gap: 14px;
   align-items: start;
 }
-/* Mobile : les colonnes défilent avec la page (rien de fixe) */
-.split .pane { padding-bottom: 12px; min-width: 0; }
-/* Grand écran : chaque colonne reste fixe sous la recherche et défile séparément */
+.focus { min-width: 0; animation: fade .3s var(--ease) both; }
+.focus .focus-card { border-radius: 12px; }
+.focus h3 { margin-top: 10px; font-size: 15px; line-height: 1.25; letter-spacing: -.01em; }
+.focus .muted { margin-top: 4px; font-size: 12px; }
+.focus .btn { height: 38px; margin-top: 12px; font-size: 13px; border-radius: 12px; }
+.reco-zone.split .row-head { flex-wrap: wrap; gap: 6px; margin-top: 0; }
+.reco-zone.split .row-head h2 { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* le titre choisi reste visible pendant qu'on fait défiler ses recommandations (grand écran) */
 @media (min-width: 860px) {
-  .split .pane {
-    position: sticky;
-    top: 76px;
-    max-height: calc(100dvh - 76px - 96px - env(safe-area-inset-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    contain: layout paint;
-  }
+  .reco-zone.split { grid-template-columns: 240px minmax(0, 1fr); gap: 32px; }
+  .focus { position: sticky; top: 90px; }
+  .focus h3 { font-size: 18px; }
 }
-.split .pane-left { padding-right: 12px; border-right: 1px solid var(--line); }
-.split .pane .row-head { flex-wrap: wrap; gap: 6px; margin-top: 0; }
-.split .pane .row-head h2 { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pick-hint { font-size: 12px; margin: -6px 0 10px; }
+/* place pour le contour rouge du titre sélectionné dans la rangée */
+.rail { padding-top: 4px; }
 
 .mini-grid {
   display: grid;
@@ -883,12 +881,10 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 .mini-grid .tile .name { font-size: 11px; }
 .mini-grid .badge { font-size: 10px; padding: 2px 5px; top: 4px; left: 4px; }
 .mini-grid .card .act { width: 26px; height: 26px; right: 4px; bottom: 4px; }
-.mini-grid .card .act.remove { top: 4px; right: 4px; bottom: auto; width: 22px; height: 22px; }
-.mini-grid .card .act.remove svg { width: 11px; height: 11px; }
 .mini-grid .hits { display: none; }
 .mini-grid .empty { padding: 18px 10px; font-size: 13px; }
 
-/* titre sélectionné */
+/* titre sélectionné dans Ma liste */
 .tile.selected .card { outline: 2.5px solid var(--accent); outline-offset: 2px; }
 .tile.selected .name { color: var(--text); font-weight: 600; }
 .fiche {
@@ -904,21 +900,18 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
   color: #0a0a0c;
 }
 
-/* filtres plus compacts dans la colonne */
-.split .pane .filters { gap: 6px; }
-.split .pane .toggle { padding: 6px 10px 6px 8px; font-size: 12px; }
-.split .pane .chips { margin: 0 0 12px; padding: 0; }
-.split .pane .chip { padding: 6px 11px; font-size: 12px; }
-.split .pane .more { font-size: 13px; height: 42px; }
+/* filtres plus compacts dans la colonne de droite */
+.reco-zone.split .filters { gap: 6px; }
+.reco-zone.split .toggle { padding: 6px 10px 6px 8px; font-size: 12px; }
+.reco-zone.split .chips { margin: 0 0 12px; padding: 0; }
+.reco-zone.split .chip { padding: 6px 11px; font-size: 12px; }
+.reco-zone.split .more { font-size: 13px; height: 42px; }
 
 @media (min-width: 600px) {
-  .split { gap: 20px; }
-  .split .pane-left { padding-right: 20px; }
   .mini-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 16px 12px; }
   .mini-grid .tile .name { font-size: 12px; }
-  .split .pane .row-head h2 { font-size: 19px; }
+  .reco-zone.split .row-head h2 { font-size: 19px; }
 }
-
 /* ---------- Performances ---------- */
 /* Les affiches hors écran ne sont ni mises en page ni peintes tant qu'on n'y fait pas défiler */
 .mini-grid .tile { content-visibility: auto; contain-intrinsic-size: auto 150px; }
