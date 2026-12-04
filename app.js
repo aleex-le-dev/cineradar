@@ -258,7 +258,7 @@ function renderNow() {
   $('#clearList').hidden = !list.length;
   el.myList.innerHTML = list.length
     ? list.map((i) => tile(i, 'list')).join('')
-    : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ta liste Netflix ou Prime Video</button></div>`;
+    : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`;
 
   // Recommandations + filtre par catégorie
   const all = computeReco();
@@ -603,7 +603,7 @@ function parseCSV(text) {
   return rows.filter((r) => r.some((x) => x.trim()));
 }
 
-// Lit un CSV Netflix ou Prime Video : on cherche la colonne du titre, quel que soit son nom exact
+// Lit un CSV Netflix : on cherche la colonne du titre, quel que soit son nom exact
 function readTitlesCSV(text) {
   const rows = parseCSV(text);
   if (rows.length < 2) return [];
@@ -624,7 +624,7 @@ function readTitlesCSV(text) {
 // "Lupin : Partie 1 : Chapitre 3" -> série "Lupin" ; "Mission: Impossible - Fallout" -> titre entier
 // Pas de \b ici : en JavaScript il ne reconnaît pas les lettres accentuées ("Épisode" n'était pas détecté)
 const EPISODE = /(?<!\p{L})(saisons?|seasons?|parties?|parts?|volumes?|vol\.|chapitres?|chapters?|épisodes?|episodes?|ép\.|ep\.|série limitée|mini-série|limited series|livres?|books?|collection|tome)(?!\p{L})/iu;
-// Séparateurs : "Lupin : Partie 1" (Netflix), "The Boys - Saison 1" ou "The Boys, Season 1" (Prime Video)
+// Séparateurs : "Lupin : Partie 1", "Titre - Saison 1" ou "Titre, Saison 1"
 function toCandidate(title) {
   const parts = title.split(/\s*:\s+|\s+[-–—]\s+|,\s+/);
   const ep = parts.findIndex((p, i) => i > 0 && EPISODE.test(p));
@@ -684,11 +684,6 @@ function setImportStep(step) {
   el.imp.querySelectorAll('[data-step]').forEach((s) => { s.hidden = s.dataset.step !== String(step); });
 }
 
-// Choix de la source dans la fenêtre d'import : Netflix ou Prime Video
-el.imp.querySelectorAll('[data-source]').forEach((b) => b.addEventListener('click', () => {
-  el.imp.querySelectorAll('[data-source]').forEach((x) => x.classList.toggle('on', x === b));
-  el.imp.querySelectorAll('[data-source-help]').forEach((h) => { h.hidden = h.dataset.sourceHelp !== b.dataset.source; });
-}));
 
 function openImport() {
   imported = [];
@@ -707,7 +702,7 @@ el.impFile.addEventListener('change', async () => {
 
   el.impInfo.hidden = false;
   if (!imported.length) {
-    el.impInfo.textContent = "Aucun titre trouvé. Vérifie qu'il s'agit bien d'un fichier CSV exporté depuis Netflix ou Prime Video.";
+    el.impInfo.textContent = "Aucun titre trouvé. Vérifie qu'il s'agit bien d'un fichier CSV exporté depuis Netflix.";
     el.impGo.hidden = true;
     el.impProfile.hidden = true;
     return;
