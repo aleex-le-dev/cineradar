@@ -167,7 +167,7 @@ function saveReco() {
   for (const key of Object.keys(state.reco)) if (!keep.has(key)) delete state.reco[key];
   store.set('reco', state.reco);
 }
-const saveRecoSoon = debounce(saveReco, 500);
+const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupée (bloque le fil principal)
 
 // ---------- Liste ----------
 function add(item, type = state.type, { silent = false } = {}) {
@@ -209,7 +209,7 @@ const isAnime = (r) => r.genres?.includes(ANIMATION) && ['ja', 'ko', 'zh', 'cn']
 const AVAIL_TTL = 7 * 24 * 3600 * 1000;
 const avail = store.get('avail', {});          // "movie:123" -> [disponible en France ?, date]
 const availPending = new Set();
-const saveAvailSoon = debounce(() => store.set('avail', avail), 800);
+const saveAvailSoon = debounce(() => store.set('avail', avail), 2000);
 
 function availability(r, type = state.type) {
   if (r.lang === 'fr') return true;
@@ -265,10 +265,23 @@ function selectedItem() {
 }
 
 // ---------- Rendu ----------
-function poster(item, size = 'w342') {
+// Affiches : le navigateur choisit la plus petite taille suffisante pour l'écran
+// (w154 ≈ 15 Ko, w185 ≈ 21 Ko au lieu de w342 ≈ 52 Ko). TMDB les sert en WebP automatiquement.
+const POSTER_SRCSET = (p) => `${IMG}w92${p} 92w, ${IMG}w154${p} 154w, ${IMG}w185${p} 185w`;
+const POSTER_SIZES = '(min-width: 860px) 130px, (min-width: 600px) 115px, 25vw';
+function poster(item) {
   return item.poster
-    ? `<img src="${IMG}${size}${item.poster}" alt="${esc(item.title)}" loading="lazy">`
+    ? `<img src="${IMG}w154${item.poster}" srcset="${POSTER_SRCSET(item.poster)}" sizes="${POSTER_SIZES}"
+        width="154" height="231" alt="${esc(item.title)}" loading="lazy" decoding="async">`
     : `<div class="noimg">${esc(item.title)}</div>`;
+}
+
+// Ne touche au DOM que si le contenu a changé : évite de reconstruire les grilles
+// (et de redécoder les images) à chaque mise à jour pendant les chargements
+function setHTML(node, html) {
+  if (node._html === html) return;
+  node._html = html;
+  node.innerHTML = html;
 }
 
 function tile(item, mode, selected = false) {
@@ -311,9 +324,9 @@ function renderNow() {
   $('#clearList').hidden = !list.length;
   const sel = selectedItem();
   if (!sel) state.selected[type] = null;
-  el.myList.innerHTML = list.length
+  setHTML(el.myList, list.length
     ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
-    : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`;
+    : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   $('#pickHint').hidden = !list.length || !!sel;
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
@@ -345,9 +358,9 @@ function renderNow() {
   if (state.genre[type] && !counts.has(state.genre[type])) state.genre[type] = null;
   const current = state.genre[type];
   el.genres.hidden = counts.size < 2;
-  el.genres.innerHTML = `<button class="chip ${current ? '' : 'on'}" data-genre="">Tout <span>${all.length}</span></button>`
+  setHTML(el.genres, `<button class="chip ${current ? '' : 'on'}" data-genre="">Tout <span>${all.length}</span></button>`
     + [...counts].sort((a, b) => b[1] - a[1]).map(([g, n]) =>
-      `<button class="chip ${current === g ? 'on' : ''}" data-genre="${g}">${esc(state.genreNames[g])} <span>${n}</span></button>`).join('');
+      `<button class="chip ${current === g ? 'on' : ''}" data-genre="${g}">${esc(state.genreNames[g])} <span>${n}</span></button>`).join(''));
   const reco = current ? all.filter((r) => r.genres?.includes(current)) : all;
 
   const loading = sel ? state.pending.has(k(sel.id)) : [...state.pending].some((p) => p.startsWith(type + ':'));
@@ -355,17 +368,17 @@ function renderNow() {
   if (reco.length) {
     const shown = reco.slice(0, state.recoLimit);
     const more = reco.length - shown.length;
-    el.reco.innerHTML = shown.map((i) => tile(i, 'reco')).join('')
+    setHTML(el.reco, shown.map((i) => tile(i, 'reco')).join('')
       + checkingNote
       + (more > 0 || (unchecked && !checking)
         ? `<button class="btn ghost more" data-more>Afficher plus${more > 0 ? ` (${more})` : ''}</button>`
-        : '');
+        : ''));
   } else if (loading || checking) {
-    el.reco.innerHTML = Array.from({ length: 9 }, () => '<div class="tile"><div class="card skel"></div></div>').join('');
+    setHTML(el.reco, Array.from({ length: 9 }, () => '<div class="tile"><div class="card skel"></div></div>').join(''));
   } else {
-    el.reco.innerHTML = `<div class="empty">${list.length
+    setHTML(el.reco, `<div class="empty">${list.length
       ? (raw.length ? 'Aucun titre ne correspond à ces filtres.' : 'Pas encore de recommandations pour ces titres.')
-      : 'Tes recommandations apparaîtront ici, triées par note.'}</div>`;
+      : 'Tes recommandations apparaîtront ici, triées par note.'}</div>`);
   }
 }
 
@@ -380,7 +393,7 @@ function renderResults() {
     const on = inList(i.id, i.type);
     return `
       <div class="res" data-open="${i.id}" data-type="${i.type}" role="button" tabindex="0">
-        ${i.poster ? `<img class="thumb" src="${IMG}w92${i.poster}" alt="" loading="lazy">` : '<div class="thumb"></div>'}
+        ${i.poster ? `<img class="thumb" src="${IMG}w92${i.poster}" srcset="${IMG}w92${i.poster} 1x, ${IMG}w154${i.poster} 2x" width="46" height="69" alt="" loading="lazy" decoding="async">` : '<div class="thumb"></div>'}
         <div class="meta">
           <div class="t">${esc(i.title)}</div>
           <div class="s"><span class="kind">${i.type === 'tv' ? 'Série' : 'Film'}</span> ${i.year || '—'}${i.vote ? ` · <b>★ ${i.vote.toFixed(1)}</b>` : ''}</div>
@@ -437,7 +450,7 @@ function openSheet(item, type = state.type) {
   const on = inList(item.id, type);
   el.sheet.dataset.id = item.id;
   el.sheetBody.innerHTML = `
-    <div class="hero">${item.backdrop ? `<img src="${IMG}w780${item.backdrop}" alt="">` : ''}</div>
+    <div class="hero">${item.backdrop ? `<img src="${IMG}w780${item.backdrop}" srcset="${IMG}w300${item.backdrop} 300w, ${IMG}w780${item.backdrop} 780w, ${IMG}w1280${item.backdrop} 1280w" sizes="(min-width: 600px) 560px, 100vw" width="780" height="439" alt="" decoding="async" fetchpriority="high">` : ''}</div>
     <div class="sheet-body">
       <h3>${esc(item.title)}</h3>
       <div class="meta">
@@ -542,7 +555,7 @@ function castHTML(d) {
       ${cast.map((c) => `
         <div class="actor">
           ${c.profile_path
-            ? `<img src="${IMG}w185${c.profile_path}" alt="" loading="lazy">`
+            ? `<img src="${IMG}w185${c.profile_path}" width="64" height="64" alt="" loading="lazy" decoding="async">`
             : `<div class="ph">${esc((c.name || '?')[0])}</div>`}
           <b>${esc(c.name)}</b>
           ${c.character ? `<span>${esc(c.character)}</span>` : ''}
@@ -583,7 +596,7 @@ function providersHTML(p) {
         <div class="watch-logos">
           ${[...p[g]].sort((a, b) => a.display_priority - b.display_priority).map((s) => `
             <a href="${esc(p.link)}" target="_blank" rel="noopener" title="${esc(s.provider_name)}">
-              <img src="${IMG}w92${s.logo_path}" alt="${esc(s.provider_name)}" loading="lazy">
+              <img src="${IMG}w92${s.logo_path}" width="42" height="42" alt="${esc(s.provider_name)}" loading="lazy" decoding="async">
             </a>`).join('')}
         </div>
       </div>`).join('')
@@ -1104,4 +1117,9 @@ for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
     state.recoLimit = RECO_PAGE;
     render();
   });
+}
+
+// ---------- Cache hors ligne (images et réponses TMDB) ----------
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }

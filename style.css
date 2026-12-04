@@ -264,9 +264,7 @@ img { display: block; }
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
-  background: #000000b8;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: #000000c4; /* pas de flou : trop coûteux sur mobile avec des dizaines d'affiches */
 }
 .badge::before { content: "★ "; color: var(--gold); }
 
@@ -290,9 +288,7 @@ img { display: block; }
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #000000b8;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: #000000c4;
   transition: transform .15s, background .2s;
 }
 .card .act:active { transform: scale(.85); }
@@ -918,3 +914,12 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
   .mini-grid .tile .name { font-size: 12px; }
   .pane .row-head h2 { font-size: 19px; }
 }
+
+/* ---------- Performances ---------- */
+/* Les affiches hors écran ne sont ni mises en page ni peintes tant qu'on n'y fait pas défiler */
+.mini-grid .tile { content-visibility: auto; contain-intrinsic-size: auto 150px; }
+.pane { contain: layout paint; -webkit-overflow-scrolling: touch; }
+/* Supprime le délai de toucher et le zoom double-tap sur les éléments interactifs */
+button, a, label, .card { touch-action: manipulation; }
+/* Animations d'apparition seulement sur les premières affiches (évite des centaines d'animations) */
+.mini-grid .tile:nth-child(n+13) { animation: none; }

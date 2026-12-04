@@ -1,0 +1,81 @@
+// CinéRadar : cache hors ligne pour aller plus vite sur mobile
+//  - images TMDB : cache d'abord (elles ne changent jamais), 800 max
+//  - réponses de l'API TMDB : affichage immédiat du cache puis mise à jour en arrière-plan, 600 max
+//  - fichiers du site : réseau d'abord (les mises à jour s'affichent tout de suite), cache si hors ligne
+//  - api.php (compte, listes) et connexion Google : jamais mis en cache
+const VERSION = 'v1';
+const IMG_CACHE = 'cr-img-' + VERSION;
+const API_CACHE = 'cr-api-' + VERSION;
+const APP_CACHE = 'cr-app-' + VERSION;
+const LIMITS = { [IMG_CACHE]: 800, [API_CACHE]: 600 };
+const APP_FILES = ['./', 'index.html', 'style.css', 'app.js', 'config.js'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(APP_CACHE).then((c) => c.addAll(APP_FILES)).catch(() => {}).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    const keep = new Set([IMG_CACHE, API_CACHE, APP_CACHE]);
+    for (const name of await caches.keys()) if (!keep.has(name)) await caches.delete(name);
+    await self.clients.claim();
+  })());
+});
+
+// Supprime les entrées les plus anciennes au-delà de la limite
+const trimming = {};
+function trim(name) {
+  if (trimming[name]) return;
+  trimming[name] = setTimeout(async () => {
+    delete trimming[name];
+    const cache = await caches.open(name);
+    const keys = await cache.keys();
+    const extra = keys.length - LIMITS[name];
+    for (let i = 0; i < extra; i++) await cache.delete(keys[i]);
+  }, 5000);
+}
+
+async function cacheFirst(req) {
+  const cache = await caches.open(IMG_CACHE);
+  const hit = await cache.match(req.url);
+  if (hit) return hit;
+  // requête CORS (TMDB l'autorise) : réponse lisible, donc pas de quota gonflé comme les réponses opaques
+  const res = await fetch(req.url, { mode: 'cors', credentials: 'omit' });
+  if (res.ok) { cache.put(req.url, res.clone()); trim(IMG_CACHE); }
+  return res;
+}
+
+async function staleWhileRevalidate(e) {
+  const cache = await caches.open(API_CACHE);
+  const hit = await cache.match(e.request);
+  const update = fetch(e.request).then((res) => {
+    if (res.ok) { cache.put(e.request, res.clone()); trim(API_CACHE); }
+    return res;
+  });
+  if (hit) { e.waitUntil(update.catch(() => {})); return hit; }
+  return update;
+}
+
+async function networkFirst(req) {
+  const cache = await caches.open(APP_CACHE);
+  try {
+    const res = await fetch(req);
+    if (res.ok) cache.put(req, res.clone());
+    return res;
+  } catch (err) {
+    const hit = await cache.match(req, { ignoreSearch: true });
+    if (hit) return hit;
+    throw err;
+  }
+}
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  if (url.hostname === 'image.tmdb.org') return e.respondWith(cacheFirst(req).catch(() => fetch(req)));
+  if (url.hostname === 'api.themoviedb.org') return e.respondWith(staleWhileRevalidate(e));
+  if (url.origin === self.location.origin && !url.pathname.endsWith('.php')) return e.respondWith(networkFirst(req));
+  // tout le reste (Google, api.php…) passe normalement par le réseau
+});
