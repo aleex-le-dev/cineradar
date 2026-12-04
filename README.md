@@ -1,4 +1,4 @@
-# Pandou — films & séries similaires
+# CinéRadar 🎬
 
 Une web app minimaliste, pensée pour le mobile, qui suggère des films et des séries proches de ceux que tu aimes, grâce à l'API [TMDB](https://www.themoviedb.org/).
 
@@ -12,9 +12,16 @@ Une web app minimaliste, pensée pour le mobile, qui suggère des films et des s
 
 ## Lancer
 
-Aucune installation ni build : ouvre `index.html` dans un navigateur, ou envoie les 3 fichiers sur n'importe quel hébergement statique.
+Aucune installation ni build : ouvre `index.html` dans un navigateur, ou envoie les fichiers sur n'importe quel hébergement statique.
 
-Au premier lancement, l'app demande une clé API TMDB (clé v3 ou jeton v4), à créer gratuitement sur <https://www.themoviedb.org/settings/api>. La clé reste uniquement dans ton navigateur.
+### Clé API TMDB
+
+Crée une clé gratuite sur <https://www.themoviedb.org/settings/api>, puis au choix :
+
+- **Rien à faire :** l'app la demande au premier lancement et la garde dans ton navigateur.
+- **Fichier de config :** copie `config.example.js` en `config.js` et colle ta clé dedans. `config.js` est dans le `.gitignore` et n'est jamais publié sur GitHub.
+
+> Attention : si tu mets `config.js` en ligne sur ton hébergement, la clé sera lisible par les visiteurs du site (c'est le cas de toute clé utilisée côté navigateur). Une clé TMDB en lecture seule ne présente pas de gros risque, mais sans `config.js` chaque visiteur utilise sa propre clé.
 
 ## Fichiers
 
@@ -23,6 +30,7 @@ Au premier lancement, l'app demande une clé API TMDB (clé v3 ou jeton v4), à 
 | `index.html` | Structure de la page |
 | `style.css` | Design, pensé d'abord pour mobile |
 | `app.js` | Appels TMDB, liste, recommandations et tri |
+| `config.example.js` | Modèle de configuration (clé TMDB) |
 
 ---
 

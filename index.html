@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0c">
-  <title>Pandou</title>
+  <title>CinéRadar</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="top wrap">
-    <div class="brand">pandou<span>.</span></div>
+    <div class="brand">ciné<span>radar</span></div>
     <button id="settingsBtn" class="icon-btn" aria-label="Clé API TMDB">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></svg>
     </button>
@@ -79,6 +79,7 @@
 
   <div id="toast" class="toast" role="status"></div>
 
+  <script src="config.js" onerror="this.remove()"></script>
   <script src="app.js"></script>
 </body>
 </html>

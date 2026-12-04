@@ -18,18 +18,18 @@ const ICON = {
 // ---------- Storage ----------
 const store = {
   get(k, fallback) {
-    try { return JSON.parse(localStorage.getItem('pandou.' + k)) ?? fallback; }
+    try { return JSON.parse(localStorage.getItem('cineradar.' + k)) ?? fallback; }
     catch { return fallback; }
   },
   set(k, v) {
-    try { localStorage.setItem('pandou.' + k, JSON.stringify(v)); }
+    try { localStorage.setItem('cineradar.' + k, JSON.stringify(v)); }
     catch { /* quota plein : on ignore, le cache sera refait */ }
   },
 };
 
 const state = {
   type: store.get('type', 'movie'),
-  key: store.get('key', ''),
+  key: store.get('key', '') || (window.CINERADAR_CONFIG?.tmdbKey ?? ''),
   lists: store.get('lists', { movie: [], tv: [] }),
   reco: store.get('reco', {}),   // "movie:123" -> { t, items }
   pending: new Set(),
