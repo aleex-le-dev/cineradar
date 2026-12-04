@@ -40,6 +40,7 @@ const state = {
   recoLimit: RECO_PAGE,
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
+  filters: store.get('filters', { noAnime: false, frOnly: false }),
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
 };
 
@@ -47,7 +48,7 @@ const state = {
 const $ = (s) => document.querySelector(s);
 const el = {
   q: $('#q'), clearQ: $('#clearQ'), results: $('#results'), home: $('#home'),
-  myList: $('#myList'), listCount: $('#listCount'), reco: $('#reco'), genres: $('#genres'),
+  myList: $('#myList'), listCount: $('#listCount'), reco: $('#reco'), genres: $('#genres'), filters: $('#filters'),
   sheet: $('#sheet'), sheetBody: $('#sheetBody'), toast: $('#toast'),
   keyDialog: $('#keyDialog'), keyForm: $('#keyForm'), keyInput: $('#keyInput'), keyError: $('#keyError'),
   imp: $('#importDialog'), impFile: $('#impFile'), impInfo: $('#impInfo'), impProfile: $('#impProfile'),
@@ -75,6 +76,8 @@ function norm(m) {
     votes: m.vote_count || 0,
     overview: m.overview || '',
     genres: m.genre_ids || m.genres?.map((g) => g.id) || [],
+    lang: m.original_language || '',
+    fr: !!m.overview,   // fiche traduite en français (requêtes en fr-FR) : indice d'une sortie en France
   };
 }
 
@@ -126,8 +129,8 @@ function tmdb(path, params = {}, { priority = false } = {}) {
 async function fetchReco(type, id) {
   const key = k(id, type);
   const cached = state.reco[key];
-  // v2 = recos avec genres (les anciens caches sont rechargés)
-  if ((cached && cached.v === 2 && Date.now() - cached.t < CACHE_TTL) || state.pending.has(key)) return;
+  // v3 = recos avec genres, langue et version française (les anciens caches sont rechargés)
+  if ((cached && cached.v === 3 && Date.now() - cached.t < CACHE_TTL) || state.pending.has(key)) return;
 
   state.pending.add(key);
   render();
@@ -144,7 +147,7 @@ async function fetchReco(type, id) {
       .map(norm)
       .filter((r) => r.poster && !seen.has(r.id) && seen.add(r.id))
       .map(({ overview, ...r }) => r); // le résumé est chargé à l'ouverture de la fiche (cache plus léger)
-    state.reco[key] = { v: 2, t: Date.now(), items };
+    state.reco[key] = { v: 3, t: Date.now(), items };
     saveRecoSoon();
   } catch (e) {
     if (e.message !== '401') console.warn('Recos indisponibles pour', key, e);
@@ -195,6 +198,38 @@ function setType(type) {
   state.recoLimit = RECO_PAGE;
   store.set('type', type);
   render();
+}
+
+// Animé = animation d'origine japonaise, coréenne ou chinoise (les dessins animés occidentaux restent)
+const ANIMATION = 16;
+const isAnime = (r) => r.genres?.includes(ANIMATION) && ['ja', 'ko', 'zh', 'cn'].includes(r.lang);
+// Version française : titre d'origine française, ou disponible sur une plateforme en France
+// (abonnement, location, achat). TMDB ne dit pas si la VF existe : c'est le meilleur indice disponible.
+const AVAIL_TTL = 7 * 24 * 3600 * 1000;
+const avail = store.get('avail', {});          // "movie:123" -> [disponible en France ?, date]
+const availPending = new Set();
+const saveAvailSoon = debounce(() => store.set('avail', avail), 800);
+
+function availability(r, type = state.type) {
+  if (r.lang === 'fr') return true;
+  const a = avail[k(r.id, type)];
+  return a && Date.now() - a[1] < AVAIL_TTL ? a[0] : undefined;
+}
+
+function checkAvailability(items, type = state.type) {
+  for (const r of items) {
+    const key = k(r.id, type);
+    if (availPending.has(key)) continue;
+    availPending.add(key);
+    getProviders(type, r.id)
+      .then((p) => {
+        avail[key] = [!!p && WATCH_GROUPS.some(([g]) => p[g]?.length), Date.now()];
+        saveAvailSoon();
+      })
+      // en cas d'erreur : considéré indisponible pendant 10 min (évite de relancer en boucle)
+      .catch(() => { avail[key] = [false, Date.now() - AVAIL_TTL + 10 * 60 * 1000]; })
+      .finally(() => { availPending.delete(key); render(); });
+  }
 }
 
 function computeReco() {
@@ -260,8 +295,25 @@ function renderNow() {
     ? list.map((i) => tile(i, 'list')).join('')
     : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`;
 
-  // Recommandations + filtre par catégorie
-  const all = computeReco();
+  // Recommandations + filtres (animés, version française) + catégorie
+  const raw = computeReco();
+  const f = state.filters;
+  el.filters.hidden = !raw.length;
+  $('#fAnime').checked = f.noAnime;
+  $('#fFr').checked = f.frOnly;
+  const base = raw.filter((r) => !(f.noAnime && isAnime(r)));
+
+  // « En français uniquement » : on vérifie la disponibilité en France des mieux notés d'abord, page par page
+  let unchecked = false, checking = false;
+  if (f.frOnly) {
+    const g = state.genre[type];
+    const pool = g ? base.filter((r) => r.genres?.includes(g)) : base;
+    const todo = pool.slice(0, state.recoLimit + 30).filter((r) => availability(r) === undefined);
+    unchecked = pool.some((r) => availability(r) === undefined);
+    if (todo.length) { checking = true; checkAvailability(todo); }
+  }
+  const all = f.frOnly ? base.filter((r) => availability(r) === true) : base;
+
   const counts = new Map();
   for (const r of all) for (const g of r.genres || []) if (state.genreNames[g]) counts.set(g, (counts.get(g) || 0) + 1);
   if (state.genre[type] && !counts.has(state.genre[type])) state.genre[type] = null;
@@ -273,17 +325,20 @@ function renderNow() {
   const reco = current ? all.filter((r) => r.genres?.includes(current)) : all;
 
   const loading = [...state.pending].some((p) => p.startsWith(type + ':'));
+  const checkingNote = checking ? '<p class="checking muted">Vérification de la disponibilité en France…</p>' : '';
   if (reco.length) {
     const shown = reco.slice(0, state.recoLimit);
+    const more = reco.length - shown.length;
     el.reco.innerHTML = shown.map((i) => tile(i, 'reco')).join('')
-      + (reco.length > shown.length
-        ? `<button class="btn ghost more" data-more>Afficher plus (${reco.length - shown.length})</button>`
+      + checkingNote
+      + (more > 0 || (unchecked && !checking)
+        ? `<button class="btn ghost more" data-more>Afficher plus${more > 0 ? ` (${more})` : ''}</button>`
         : '');
-  } else if (loading) {
+  } else if (loading || checking) {
     el.reco.innerHTML = Array.from({ length: 9 }, () => '<div class="tile"><div class="card skel"></div></div>').join('');
   } else {
     el.reco.innerHTML = `<div class="empty">${list.length
-      ? 'Pas encore de recommandations pour ces titres.'
+      ? (raw.length ? 'Aucun titre ne correspond à ces filtres.' : 'Pas encore de recommandations pour ces titres.')
       : 'Tes recommandations apparaîtront ici, triées par note.'}</div>`;
   }
 }
@@ -995,3 +1050,13 @@ async function boot() {
 }
 
 boot();
+
+// ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
+for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
+  $(id).addEventListener('change', (e) => {
+    state.filters[name] = e.target.checked;
+    store.set('filters', state.filters);
+    state.recoLimit = RECO_PAGE;
+    render();
+  });
+}
