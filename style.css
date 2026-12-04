@@ -852,3 +852,69 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 .toggle:has(input:checked) { color: var(--text); border-color: #ff4d5a66; background: #ff4d5a14; }
 .toggle input:focus-visible + .box { outline: 2px solid var(--text); outline-offset: 2px; }
 .checking { grid-column: 1 / -1; text-align: center; padding: 6px 0; }
+
+/* ---------- Écran partagé : Ma liste à gauche, équivalents à droite ---------- */
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.pane {
+  position: sticky;
+  top: 76px;                         /* sous la barre de recherche */
+  max-height: calc(100dvh - 76px - 96px - env(safe-area-inset-bottom)); /* au-dessus des onglets */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 12px;
+  min-width: 0;
+}
+.pane-left { padding-right: 12px; border-right: 1px solid var(--line); }
+.pane .row-head { flex-wrap: wrap; gap: 6px; margin-top: 0; }
+.pane .row-head h2 { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pick-hint { font-size: 12px; margin: -6px 0 10px; }
+
+.mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 12px 8px;
+}
+.mini-grid .tile .name { font-size: 11px; }
+.mini-grid .badge { font-size: 10px; padding: 2px 5px; top: 4px; left: 4px; }
+.mini-grid .card .act { width: 26px; height: 26px; right: 4px; bottom: 4px; }
+.mini-grid .card .act.remove { top: 4px; right: 4px; bottom: auto; width: 22px; height: 22px; }
+.mini-grid .card .act.remove svg { width: 11px; height: 11px; }
+.mini-grid .hits { display: none; }
+.mini-grid .empty { padding: 18px 10px; font-size: 13px; }
+
+/* titre sélectionné */
+.tile.selected .card { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+.tile.selected .name { color: var(--text); font-weight: 600; }
+.fiche {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--text);
+  color: #0a0a0c;
+}
+
+/* filtres plus compacts dans la colonne */
+.pane .filters { gap: 6px; }
+.pane .toggle { padding: 6px 10px 6px 8px; font-size: 12px; }
+.pane .chips { margin: 0 0 12px; padding: 0; }
+.pane .chip { padding: 6px 11px; font-size: 12px; }
+.pane .more { font-size: 13px; height: 42px; }
+
+@media (min-width: 600px) {
+  .split { gap: 20px; }
+  .pane-left { padding-right: 20px; }
+  .mini-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 16px 12px; }
+  .mini-grid .tile .name { font-size: 12px; }
+  .pane .row-head h2 { font-size: 19px; }
+}

@@ -38,6 +38,7 @@ const state = {
   pending: new Set(),
   results: [],
   recoLimit: RECO_PAGE,
+  selected: { movie: null, tv: null }, // titre de « Ma liste » dont on affiche les équivalents
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
   filters: store.get('filters', { noAnime: false, frOnly: false }),
@@ -249,6 +250,20 @@ function computeReco() {
   return [...map.values()].filter((r) => r.votes >= MIN_VOTES).sort(byRating);
 }
 
+// Équivalents d'un seul titre de la liste (colonne de droite quand un titre est sélectionné)
+function recoFor(id) {
+  const mine = new Set(state.lists[state.type].map((i) => i.id));
+  return (state.reco[k(id)]?.items || [])
+    .filter((r) => !mine.has(r.id) && r.votes >= MIN_VOTES)
+    .sort(byRating);
+}
+
+// Titre de « Ma liste » sélectionné, par catégorie (null = toutes les recommandations)
+function selectedItem() {
+  const id = state.selected[state.type];
+  return id ? state.lists[state.type].find((i) => i.id === id) || null : null;
+}
+
 // ---------- Rendu ----------
 function poster(item, size = 'w342') {
   return item.poster
@@ -256,15 +271,18 @@ function poster(item, size = 'w342') {
     : `<div class="noimg">${esc(item.title)}</div>`;
 }
 
-function tile(item, mode) {
+function tile(item, mode, selected = false) {
   state.index.set(k(item.id), item);
   const act = mode === 'list'
     ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
+      + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
     : `<span class="act" data-add="${item.id}" aria-label="Ajouter">${ICON.plus}</span>`;
   const hits = item.hits > 1 ? `<span class="hits" title="Recommandé par ${item.hits} titres de ta liste">×${item.hits}</span>` : '';
+  // Ma liste : un toucher sélectionne le titre (ses équivalents à droite) ; recos : ouvre la fiche
+  const click = mode === 'list' ? `data-pick="${item.id}"` : `data-open="${item.id}"`;
   return `
-    <div class="tile">
-      <button class="card" data-open="${item.id}">
+    <div class="tile ${selected ? 'selected' : ''}">
+      <button class="card" ${click} aria-pressed="${selected}">
         ${poster(item)}
         ${item.vote ? `<span class="badge">${item.vote.toFixed(1)}</span>` : ''}
         ${hits}
@@ -291,12 +309,20 @@ function renderNow() {
   const list = [...state.lists[type]].sort(byRating);
   el.listCount.textContent = list.length ? `${list.length} titre${list.length > 1 ? 's' : ''}` : '';
   $('#clearList').hidden = !list.length;
+  const sel = selectedItem();
+  if (!sel) state.selected[type] = null;
   el.myList.innerHTML = list.length
-    ? list.map((i) => tile(i, 'list')).join('')
+    ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
     : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`;
+  $('#pickHint').hidden = !list.length || !!sel;
+
+  // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
+  $('#recoTitle').textContent = sel ? `Comme « ${sel.title} »` : 'Pour toi';
+  $('#recoReset').hidden = !sel;
+  $('#recoSub').textContent = sel ? 'Les équivalents les mieux notés' : "Les mieux notés d'abord";
 
   // Recommandations + filtres (animés, version française) + catégorie
-  const raw = computeReco();
+  const raw = sel ? recoFor(sel.id) : computeReco();
   const f = state.filters;
   el.filters.hidden = !raw.length;
   $('#fAnime').checked = f.noAnime;
@@ -324,7 +350,7 @@ function renderNow() {
       `<button class="chip ${current === g ? 'on' : ''}" data-genre="${g}">${esc(state.genreNames[g])} <span>${n}</span></button>`).join('');
   const reco = current ? all.filter((r) => r.genres?.includes(current)) : all;
 
-  const loading = [...state.pending].some((p) => p.startsWith(type + ':'));
+  const loading = sel ? state.pending.has(k(sel.id)) : [...state.pending].some((p) => p.startsWith(type + ':'));
   const checkingNote = checking ? '<p class="checking muted">Vérification de la disponibilité en France…</p>' : '';
   if (reco.length) {
     const shown = reco.slice(0, state.recoLimit);
@@ -617,9 +643,28 @@ document.querySelector('main').addEventListener('click', (e) => {
   const op = e.target.closest('[data-open]');
   if (op) {
     const type = op.dataset.type || state.type;
-    openSheet(state.index.get(k(+op.dataset.open, type)), type);
+    return openSheet(state.index.get(k(+op.dataset.open, type)), type);
+  }
+
+  // Ma liste : 1er toucher = ses équivalents à droite, 2e toucher = sa fiche
+  const pick = e.target.closest('[data-pick]');
+  if (pick) {
+    const id = +pick.dataset.pick;
+    if (state.selected[state.type] === id) return openSheet(state.index.get(k(id)));
+    selectItem(id);
   }
 });
+
+function selectItem(id) {
+  state.selected[state.type] = id;
+  state.recoLimit = RECO_PAGE;
+  state.genre[state.type] = null;
+  if (id) fetchReco(state.type, id); // au cas où ses recos ne sont pas encore chargées
+  render();
+  $('.pane-right').scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+$('#recoReset').addEventListener('click', () => selectItem(null));
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   if (state.type === b.dataset.type) return window.scrollTo({ top: 0, behavior: 'smooth' });
