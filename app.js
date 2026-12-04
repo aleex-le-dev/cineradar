@@ -4,9 +4,11 @@ const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
 const MIN_VOTES = 80;                      // ignore les notes peu fiables
 const CACHE_TTL = 3 * 24 * 3600 * 1000;    // 3 jours
+const RECO_PAGE = 60;                      // recos affichées par « Afficher plus »
+const IMPORT_MAX = 200;                    // titres max importés en une fois
 const LABEL = {
-  movie: { search: 'Ajouter un film à ma liste…', empty: 'Cherche un film que tu aimes pour commencer.' },
-  tv:    { search: 'Ajouter une série à ma liste…', empty: 'Cherche une série que tu aimes pour commencer.' },
+  movie: { search: 'Ajouter un film à ma liste…', empty: 'Cherche un film que tu aimes pour commencer' },
+  tv:    { search: 'Ajouter une série à ma liste…', empty: 'Cherche une série que tu aimes pour commencer' },
 };
 
 const ICON = {
@@ -34,6 +36,7 @@ const state = {
   reco: store.get('reco', {}),   // "movie:123" -> { t, items }
   pending: new Set(),
   results: [],
+  recoLimit: RECO_PAGE,
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
 };
 
@@ -44,6 +47,8 @@ const el = {
   myList: $('#myList'), listCount: $('#listCount'), reco: $('#reco'),
   sheet: $('#sheet'), sheetBody: $('#sheetBody'), toast: $('#toast'),
   keyDialog: $('#keyDialog'), keyForm: $('#keyForm'), keyInput: $('#keyInput'), keyError: $('#keyError'),
+  imp: $('#importDialog'), impFile: $('#impFile'), impInfo: $('#impInfo'), impProfile: $('#impProfile'),
+  impGo: $('#impGo'), impBar: $('#impBar'), impStatus: $('#impStatus'), impResult: $('#impResult'),
 };
 
 // ---------- Utils ----------
@@ -52,6 +57,7 @@ const k = (id, type = state.type) => `${type}:${id}`;
 const byRating = (a, b) => b.vote - a.vote || b.votes - a.votes;
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const inList = (id, type = state.type) => state.lists[type].some((i) => i.id === id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function norm(m) {
   return {
@@ -75,18 +81,40 @@ function toast(msg) {
 }
 
 // ---------- API ----------
-async function tmdb(path, params = {}, key = state.key) {
-  const url = new URL(API + path);
-  url.searchParams.set('language', LANG);
-  for (const [p, v] of Object.entries(params)) url.searchParams.set(p, v);
-  const headers = { accept: 'application/json' };
-  // Jeton v4 (long JWT) => header Bearer ; clé v3 => paramètre d'URL
-  if (key.length > 40) headers.Authorization = 'Bearer ' + key;
-  else url.searchParams.set('api_key', key);
-  const res = await fetch(url, { headers });
-  if (res.status === 401) { askKey('Clé refusée par TMDB.'); throw new Error('401'); }
-  if (!res.ok) throw new Error('TMDB ' + res.status);
-  return res.json();
+// File d'attente : max 8 requêtes TMDB en parallèle (utile pour les gros imports)
+const queue = [];
+let active = 0;
+function enqueue(fn, priority) {
+  return new Promise((resolve, reject) => {
+    queue[priority ? 'unshift' : 'push']({ fn, resolve, reject });
+    pump();
+  });
+}
+function pump() {
+  if (active >= 8 || !queue.length) return;
+  active++;
+  const { fn, resolve, reject } = queue.shift();
+  fn().then(resolve, reject).finally(() => { active--; pump(); });
+}
+
+function tmdb(path, params = {}, { priority = false } = {}) {
+  return enqueue(async () => {
+    const url = new URL(API + path);
+    url.searchParams.set('language', LANG);
+    for (const [p, v] of Object.entries(params)) url.searchParams.set(p, v);
+    const headers = { accept: 'application/json' };
+    // Jeton v4 (long JWT) => header Bearer ; clé v3 => paramètre d'URL
+    if (state.key.length > 40) headers.Authorization = 'Bearer ' + state.key;
+    else url.searchParams.set('api_key', state.key);
+
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(url, { headers });
+      if (res.status === 429 && attempt < 3) { await sleep(1000 * (attempt + 1)); continue; }
+      if (res.status === 401) { askKey('Clé refusée par TMDB.'); throw new Error('401'); }
+      if (!res.ok) throw new Error('TMDB ' + res.status);
+      return res.json();
+    }
+  }, priority);
 }
 
 async function fetchReco(type, id) {
@@ -105,11 +133,14 @@ async function fetchReco(type, id) {
     if (!raw.length) raw = (await tmdb(`/${type}/${id}/similar`)).results;
 
     const seen = new Set();
-    const items = raw.map(norm).filter((r) => r.poster && !seen.has(r.id) && seen.add(r.id));
+    const items = raw
+      .map(norm)
+      .filter((r) => r.poster && !seen.has(r.id) && seen.add(r.id))
+      .map(({ overview, ...r }) => r); // le résumé est chargé à l'ouverture de la fiche (cache plus léger)
     state.reco[key] = { t: Date.now(), items };
-    saveReco();
+    saveRecoSoon();
   } catch (e) {
-    if (e.message !== '401') toast('Impossible de charger les recommandations');
+    if (e.message !== '401') console.warn('Recos indisponibles pour', key, e);
   } finally {
     state.pending.delete(key);
     render();
@@ -125,15 +156,17 @@ function saveReco() {
   for (const key of Object.keys(state.reco)) if (!keep.has(key)) delete state.reco[key];
   store.set('reco', state.reco);
 }
+const saveRecoSoon = debounce(saveReco, 500);
 
 // ---------- Liste ----------
-function add(item) {
-  if (inList(item.id)) return;
-  state.lists[state.type].push(item);
+function add(item, type = state.type, { silent = false } = {}) {
+  if (!item || inList(item.id, type)) return false;
+  state.lists[type].push(item);
   store.set('lists', state.lists);
-  toast(`« ${item.title} » ajouté`);
+  if (!silent) toast(`« ${item.title} » ajouté`);
   render();
-  fetchReco(state.type, item.id);
+  fetchReco(type, item.id);
+  return true;
 }
 
 function remove(id) {
@@ -191,7 +224,15 @@ function tile(item, mode) {
     </div>`;
 }
 
+// Le rendu est regroupé sur une frame : évite des centaines de rendus pendant un import
+let renderQueued = false;
 function render() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderNow(); });
+}
+
+function renderNow() {
   const { type } = state;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.type === type));
   el.q.placeholder = LABEL[type].search;
@@ -201,13 +242,17 @@ function render() {
   el.listCount.textContent = list.length ? `${list.length} titre${list.length > 1 ? 's' : ''}` : '';
   el.myList.innerHTML = list.length
     ? list.map((i) => tile(i, 'list')).join('')
-    : `<div class="empty">${LABEL[type].empty}</div>`;
+    : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`;
 
   // Recommandations
   const reco = computeReco();
   const loading = [...state.pending].some((p) => p.startsWith(type + ':'));
   if (reco.length) {
-    el.reco.innerHTML = reco.map((i) => tile(i, 'reco')).join('');
+    const shown = reco.slice(0, state.recoLimit);
+    el.reco.innerHTML = shown.map((i) => tile(i, 'reco')).join('')
+      + (reco.length > shown.length
+        ? `<button class="btn ghost more" data-more>Afficher plus (${reco.length - shown.length})</button>`
+        : '');
   } else if (loading) {
     el.reco.innerHTML = Array.from({ length: 9 }, () => '<div class="tile"><div class="card skel"></div></div>').join('');
   } else {
@@ -245,7 +290,7 @@ const runSearch = debounce(async () => {
   if (!query) return;
   const seq = ++searchSeq;
   try {
-    const data = await tmdb(`/search/${state.type}`, { query, include_adult: false });
+    const data = await tmdb(`/search/${state.type}`, { query, include_adult: false }, { priority: true });
     if (seq !== searchSeq) return; // une recherche plus récente a été lancée
     state.results = data.results.map(norm).slice(0, 12);
     renderResults();
@@ -278,6 +323,8 @@ el.clearQ.addEventListener('click', () => { closeSearch(); el.q.focus(); });
 // ---------- Fiche détail ----------
 function openSheet(item) {
   const on = inList(item.id);
+  const type = state.type;
+  el.sheet.dataset.id = item.id;
   el.sheetBody.innerHTML = `
     <div class="hero">${item.backdrop ? `<img src="${IMG}w780${item.backdrop}" alt="">` : ''}</div>
     <div class="sheet-body">
@@ -287,18 +334,29 @@ function openSheet(item) {
         ${item.votes ? `<span>${item.votes.toLocaleString('fr-FR')} votes</span>` : ''}
         ${item.year ? `<span>${item.year}</span>` : ''}
       </div>
-      <p>${esc(item.overview) || '<span class="muted">Pas de résumé disponible.</span>'}</p>
+      <p id="sheetOverview">${item.overview ? esc(item.overview) : '<span class="muted">Chargement du résumé…</span>'}</p>
       <button class="btn ${on ? 'ghost' : ''}" data-toggle="${item.id}">
         ${on ? ICON.check + ' Dans ma liste' : ICON.plus + ' Ajouter à ma liste'}
       </button>
     </div>`;
   el.sheet.classList.add('open');
   el.sheet.setAttribute('aria-hidden', 'false');
+
+  if (!item.overview) {
+    tmdb(`/${type}/${item.id}`, {}, { priority: true })
+      .then((d) => { item.overview = d.overview || ''; })
+      .catch(() => {})
+      .finally(() => {
+        if (el.sheet.dataset.id !== String(item.id)) return;
+        $('#sheetOverview').innerHTML = item.overview ? esc(item.overview) : '<span class="muted">Pas de résumé disponible.</span>';
+      });
+  }
 }
 
 function closeSheet() {
   el.sheet.classList.remove('open');
   el.sheet.setAttribute('aria-hidden', 'true');
+  delete el.sheet.dataset.id;
 }
 
 el.sheet.addEventListener('click', (e) => {
@@ -314,6 +372,13 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet
 
 // ---------- Clics (délégation) ----------
 document.querySelector('main').addEventListener('click', (e) => {
+  if (e.target.closest('[data-import]')) return openImport();
+
+  if (e.target.closest('[data-more]')) {
+    state.recoLimit += RECO_PAGE;
+    return render();
+  }
+
   const rm = e.target.closest('[data-remove]');
   if (rm) return remove(+rm.dataset.remove);
 
@@ -335,11 +400,190 @@ document.querySelector('main').addEventListener('click', (e) => {
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   if (state.type === b.dataset.type) return window.scrollTo({ top: 0, behavior: 'smooth' });
   state.type = b.dataset.type;
+  state.recoLimit = RECO_PAGE;
   store.set('type', state.type);
   closeSearch();
   render();
   window.scrollTo({ top: 0 });
 }));
+
+// ---------- Import Netflix ----------
+// Fichiers acceptés :
+//  - NetflixViewingHistory.csv (page Historique de visionnage) : Title, Date
+//  - MyList.csv / Ratings.csv / ViewingActivity.csv (archive « Obtenir mes infos ») : Profile Name, Title Name | Title, …
+let imported = []; // [{ title, profile }]
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  text = text.replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
+      } else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+
+function readNetflixCSV(text) {
+  const rows = parseCSV(text);
+  if (rows.length < 2) return [];
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const col = (...names) => head.findIndex((h) => names.includes(h));
+  const iTitle = col('title name', 'title', 'titre');
+  if (iTitle < 0) return [];
+  const iProfile = col('profile name');
+  const iSupp = col('supplemental video type'); // bandes-annonces, bonus…
+  const iThumbs = col('thumbs value');          // 1 = pouce baissé
+  return rows.slice(1)
+    .filter((r) => !(iSupp >= 0 && r[iSupp]?.trim()) && !(iThumbs >= 0 && r[iThumbs]?.trim() === '1'))
+    .map((r) => ({ title: (r[iTitle] || '').trim(), profile: iProfile >= 0 ? (r[iProfile] || '').trim() : '' }))
+    .filter((e) => e.title);
+}
+
+// "Lupin : Partie 1 : Chapitre 3" -> série "Lupin" ; "Mission: Impossible - Fallout" -> titre entier
+const EPISODE = /\b(saison|season|partie|part|volume|vol\.|chapitre|chapter|épisode|episode|série limitée|mini-série|limited series|livre|book|collection)\b/i;
+function toCandidate(title) {
+  const parts = title.split(/\s*:\s+/);
+  if (parts.length >= 3 || (parts.length === 2 && EPISODE.test(parts[1]))) {
+    return { query: parts[0], tv: true };
+  }
+  return { query: title, tv: false, alt: parts.length > 1 ? parts[0] : null };
+}
+
+function buildCandidates(entries) {
+  const map = new Map();
+  for (const e of entries) {
+    const c = toCandidate(e.title);
+    const key = c.query.toLowerCase();
+    const prev = map.get(key);
+    if (prev) { prev.count++; prev.tv ||= c.tv; }
+    else map.set(key, { ...c, count: 1 });
+  }
+  // les plus regardés d'abord
+  return [...map.values()].sort((a, b) => b.count - a.count);
+}
+
+// Compare sans casse, accents ni ponctuation : "Mission : Impossible" == "mission impossible"
+const simplify = (s = '') => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Titre identique en priorité (sinon "Dark" donnerait "Dark Shadows"), puis le plus populaire
+function bestMatch(results, query) {
+  const q = simplify(query);
+  const same = (x) => [x.title, x.name, x.original_title, x.original_name].some((t) => t && simplify(t) === q);
+  return results.filter(same).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))[0] || results[0];
+}
+
+async function matchCandidate(c) {
+  if (c.tv) {
+    const r = bestMatch((await tmdb('/search/tv', { query: c.query })).results, c.query);
+    return r ? { type: 'tv', item: norm(r) } : null;
+  }
+  for (const query of [c.query, c.alt].filter(Boolean)) {
+    const results = (await tmdb('/search/multi', { query, include_adult: false })).results
+      .filter((x) => x.media_type === 'movie' || x.media_type === 'tv');
+    const r = bestMatch(results, query);
+    if (r) return { type: r.media_type, item: norm(r) };
+  }
+  return null;
+}
+
+function setImportStep(step) {
+  el.imp.querySelectorAll('[data-step]').forEach((s) => { s.hidden = s.dataset.step !== String(step); });
+}
+
+function openImport() {
+  imported = [];
+  el.impFile.value = '';
+  el.impInfo.hidden = true;
+  el.impGo.hidden = true;
+  el.impProfile.hidden = true;
+  setImportStep(1);
+  if (!el.imp.open) el.imp.showModal();
+}
+
+el.impFile.addEventListener('change', async () => {
+  const files = [...el.impFile.files];
+  if (!files.length) return;
+  imported = (await Promise.all(files.map((f) => f.text()))).flatMap(readNetflixCSV);
+
+  el.impInfo.hidden = false;
+  if (!imported.length) {
+    el.impInfo.textContent = "Aucun titre trouvé. Vérifie qu'il s'agit bien d'un fichier CSV exporté depuis Netflix.";
+    el.impGo.hidden = true;
+    el.impProfile.hidden = true;
+    return;
+  }
+
+  const profiles = [...new Set(imported.map((e) => e.profile).filter(Boolean))];
+  el.impProfile.hidden = profiles.length < 2;
+  el.impProfile.innerHTML = '<option value="">Tous les profils</option>'
+    + profiles.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  updateImportInfo();
+  el.impGo.hidden = false;
+});
+
+el.impProfile.addEventListener('change', updateImportInfo);
+
+function selectedEntries() {
+  const p = el.impProfile.value;
+  return p ? imported.filter((e) => e.profile === p) : imported;
+}
+
+function updateImportInfo() {
+  const n = buildCandidates(selectedEntries()).length;
+  el.impInfo.textContent = `${n} titre${n > 1 ? 's' : ''} différent${n > 1 ? 's' : ''} détecté${n > 1 ? 's' : ''}`
+    + (n > IMPORT_MAX ? ` — les ${IMPORT_MAX} plus regardés seront importés.` : '.');
+}
+
+el.impGo.addEventListener('click', async () => {
+  const candidates = buildCandidates(selectedEntries()).slice(0, IMPORT_MAX);
+  setImportStep(2);
+  let done = 0;
+  const added = { movie: 0, tv: 0 };
+  const missing = [];
+
+  await Promise.all(candidates.map(async (c) => {
+    try {
+      const m = await matchCandidate(c);
+      if (m) { if (add(m.item, m.type, { silent: true })) added[m.type]++; }
+      else missing.push(c.query);
+    } catch {
+      missing.push(c.query);
+    }
+    done++;
+    el.impBar.style.width = `${(done / candidates.length) * 100}%`;
+    el.impStatus.textContent = `${done} / ${candidates.length} titres analysés`;
+  }));
+
+  const total = added.movie + added.tv;
+  el.impResult.innerHTML = `
+    <p class="big">${total} titre${total > 1 ? 's' : ''} ajouté${total > 1 ? 's' : ''}</p>
+    <p class="muted">${added.movie} film${added.movie > 1 ? 's' : ''} · ${added.tv} série${added.tv > 1 ? 's' : ''}
+      ${total < candidates.length - missing.length ? ' · les autres étaient déjà dans ta liste' : ''}</p>
+    ${missing.length ? `
+      <details>
+        <summary>${missing.length} non trouvé${missing.length > 1 ? 's' : ''} sur TMDB</summary>
+        <ul>${missing.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+      </details>` : ''}`;
+  setImportStep(3);
+  toast('Import terminé');
+});
+
+el.imp.addEventListener('click', (e) => {
+  if (e.target.closest('[data-imp-close]')) el.imp.close();
+});
+
+$('#importBtn').addEventListener('click', openImport);
 
 // ---------- Clé API ----------
 function askKey(error = '') {
