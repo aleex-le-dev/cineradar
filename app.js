@@ -32,7 +32,8 @@ const store = {
 const state = {
   type: store.get('type', 'movie'),
   key: store.get('key', '') || (window.CINERADAR_CONFIG?.tmdbKey ?? ''),
-  lists: store.get('lists', { movie: [], tv: [] }),
+  lists: { movie: [], tv: [] },
+  user: null,                     // compte Google connecté (null = mode local)
   reco: store.get('reco', {}),   // "movie:123" -> { t, items }
   pending: new Set(),
   results: [],
@@ -49,6 +50,8 @@ const el = {
   keyDialog: $('#keyDialog'), keyForm: $('#keyForm'), keyInput: $('#keyInput'), keyError: $('#keyError'),
   imp: $('#importDialog'), impFile: $('#impFile'), impInfo: $('#impInfo'), impProfile: $('#impProfile'),
   impGo: $('#impGo'), impBar: $('#impBar'), impStatus: $('#impStatus'), impResult: $('#impResult'),
+  auth: $('#auth'), gBtn: $('#gBtn'), authError: $('#authError'),
+  userBtn: $('#userBtn'), userMenu: $('#userMenu'),
 };
 
 // ---------- Utils ----------
@@ -162,7 +165,7 @@ const saveRecoSoon = debounce(saveReco, 500);
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
   state.lists[type].push(item);
-  store.set('lists', state.lists);
+  saveLists();
   if (!silent) toast(`« ${item.title} » ajouté`);
   render();
   fetchReco(type, item.id);
@@ -172,7 +175,7 @@ function add(item, type = state.type, { silent = false } = {}) {
 function remove(id) {
   const item = state.lists[state.type].find((i) => i.id === id);
   state.lists[state.type] = state.lists[state.type].filter((i) => i.id !== id);
-  store.set('lists', state.lists);
+  saveLists();
   saveReco();
   if (item) toast(`« ${item.title} » retiré`);
   render();
@@ -335,6 +338,7 @@ function openSheet(item) {
         ${item.year ? `<span>${item.year}</span>` : ''}
       </div>
       <p id="sheetOverview">${item.overview ? esc(item.overview) : '<span class="muted">Chargement du résumé…</span>'}</p>
+      <div id="sheetWatch" class="watch"><span class="muted">Recherche des plateformes…</span></div>
       <button class="btn ${on ? 'ghost' : ''}" data-toggle="${item.id}">
         ${on ? ICON.check + ' Dans ma liste' : ICON.plus + ' Ajouter à ma liste'}
       </button>
@@ -351,6 +355,55 @@ function openSheet(item) {
         $('#sheetOverview').innerHTML = item.overview ? esc(item.overview) : '<span class="muted">Pas de résumé disponible.</span>';
       });
   }
+
+  getProviders(type, item.id)
+    .then((p) => renderProviders(p))
+    .catch(() => renderProviders(null))
+
+  function renderProviders(p) {
+    if (el.sheet.dataset.id !== String(item.id)) return;
+    $('#sheetWatch').innerHTML = providersHTML(p);
+  }
+}
+
+// ---------- Où regarder (TMDB / JustWatch, France) ----------
+const WATCH_REGION = 'FR';
+const WATCH_GROUPS = [
+  ['flatrate', 'Abonnement'],
+  ['free', 'Gratuit'],
+  ['ads', 'Gratuit avec pub'],
+  ['rent', 'Location'],
+  ['buy', 'Achat'],
+];
+const providersCache = new Map();
+
+function getProviders(type, id) {
+  const key = k(id, type);
+  if (!providersCache.has(key)) {
+    providersCache.set(key, tmdb(`/${type}/${id}/watch/providers`, {}, { priority: true })
+      .then((d) => d.results?.[WATCH_REGION] || null)
+      .catch((e) => { providersCache.delete(key); throw e; }));
+  }
+  return providersCache.get(key);
+}
+
+function providersHTML(p) {
+  const groups = p ? WATCH_GROUPS.filter(([g]) => p[g]?.length) : [];
+  if (!groups.length) {
+    return '<h4>Où regarder</h4><p class="muted">Disponible sur aucune plateforme en France pour le moment.</p>';
+  }
+  return '<h4>Où regarder</h4>'
+    + groups.map(([g, label]) => `
+      <div class="watch-group">
+        <span class="watch-label">${label}</span>
+        <div class="watch-logos">
+          ${[...p[g]].sort((a, b) => a.display_priority - b.display_priority).map((s) => `
+            <a href="${esc(p.link)}" target="_blank" rel="noopener" title="${esc(s.provider_name)}">
+              <img src="${IMG}w92${s.logo_path}" alt="${esc(s.provider_name)}" loading="lazy">
+            </a>`).join('')}
+        </div>
+      </div>`).join('')
+    + '<p class="watch-credit">Données JustWatch via TMDB</p>';
 }
 
 function closeSheet() {
@@ -612,18 +665,173 @@ el.keyForm.addEventListener('submit', async (e) => {
   store.set('key', key);
   el.keyDialog.close();
   toast('Clé enregistrée');
-  boot();
+  startApp();
 });
 
 $('#settingsBtn').addEventListener('click', () => askKey());
 
+// ---------- Compte : connexion Google + liste sur le serveur (api.php) ----------
+let googleClientId = '';
+
+async function api(action, body) {
+  const res = await fetch(`api.php?action=${action}`, {
+    method: body ? 'POST' : 'GET',
+    credentials: 'same-origin',
+    headers: { 'X-CineRadar': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data;
+  try { data = await res.json(); } catch { throw Object.assign(new Error('API indisponible'), { status: 0 }); }
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Erreur ' + res.status), { status: res.status });
+  return data;
+}
+
+function saveLists() {
+  if (state.user) pushLists();
+  else store.set('lists', state.lists); // mode local (sans serveur)
+}
+
+const pushLists = debounce(async () => {
+  if (!state.user) return;
+  try {
+    await api('save', { lists: state.lists });
+  } catch (e) {
+    if (e.status === 401) showLogin('Ta session a expiré, reconnecte-toi.');
+    else toast('Sauvegarde impossible, nouvel essai à la prochaine modification');
+  }
+}, 600);
+
+function loadGoogle() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.append(s);
+  });
+}
+
+function authError(msg) {
+  el.authError.textContent = msg;
+  el.authError.hidden = !msg;
+}
+
+async function showLogin(error = '') {
+  state.user = null;
+  state.lists = { movie: [], tv: [] };
+  renderUser();
+  render();
+  el.auth.hidden = false;
+  document.body.classList.add('locked');
+  authError(error);
+  try {
+    await loadGoogle();
+    google.accounts.id.initialize({ client_id: googleClientId, callback: onGoogleCredential, ux_mode: 'popup' });
+    el.gBtn.innerHTML = '';
+    google.accounts.id.renderButton(el.gBtn, {
+      theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'fr', width: 280,
+    });
+  } catch {
+    authError('Impossible de charger la connexion Google. Vérifie ta connexion internet.');
+  }
+}
+
+async function onGoogleCredential({ credential }) {
+  authError('');
+  try {
+    await enter(await api('login', { credential }));
+  } catch (e) {
+    authError('Connexion refusée : ' + e.message);
+  }
+}
+
+async function enter(user) {
+  let lists;
+  try {
+    lists = await api('lists');
+  } catch (e) {
+    return showLogin(e.status === 401 ? '' : 'Impossible de charger ta liste, réessaie.');
+  }
+  state.user = user;
+  state.lists = { movie: lists.movie || [], tv: lists.tv || [] };
+
+  // Première connexion : on reprend la liste créée sans compte sur cet appareil
+  const local = store.get('lists', null);
+  if (!state.lists.movie.length && !state.lists.tv.length && (local?.movie?.length || local?.tv?.length)) {
+    state.lists = { movie: local.movie || [], tv: local.tv || [] };
+    localStorage.removeItem('cineradar.lists');
+    pushLists();
+    toast('Ta liste de cet appareil a été ajoutée à ton compte');
+  }
+
+  el.auth.hidden = true;
+  document.body.classList.remove('locked');
+  renderUser();
+  startApp();
+}
+
+function renderUser() {
+  const u = state.user;
+  el.userBtn.hidden = !u;
+  el.userMenu.hidden = true;
+  if (!u) return;
+  const letter = document.createElement('span');
+  letter.textContent = (u.name || u.email || '?').trim()[0].toUpperCase();
+  el.userBtn.replaceChildren(letter);
+  if (u.picture) {
+    const img = new Image();
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => el.userBtn.replaceChildren(img); // la photo remplace l'initiale une fois chargée
+    img.src = u.picture;
+  }
+  el.userMenu.querySelector('.who').innerHTML = `<b>${esc(u.name)}</b><span>${esc(u.email)}</span>`;
+}
+
+async function logout() {
+  el.userMenu.hidden = true;
+  try { await api('save', { lists: state.lists }); } catch { /* déjà sauvegardé normalement */ }
+  try { await api('logout', {}); } catch { /* le cookie expirera de lui-même */ }
+  window.google?.accounts?.id?.disableAutoSelect();
+  showLogin();
+}
+
+el.userBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  el.userMenu.hidden = !el.userMenu.hidden;
+});
+document.addEventListener('click', (e) => {
+  if (!el.userMenu.hidden && !e.target.closest('#userMenu')) el.userMenu.hidden = true;
+});
+$('#logoutBtn').addEventListener('click', logout);
+
 // ---------- Démarrage ----------
-function boot() {
+function startApp() {
   render();
   if (!state.key) return askKey();
   // charge les recos manquantes : catégorie active d'abord
   const other = state.type === 'movie' ? 'tv' : 'movie';
   for (const t of [state.type, other]) for (const i of state.lists[t]) fetchReco(t, i.id);
+}
+
+async function boot() {
+  render();
+  try {
+    googleClientId = (await api('config')).clientId || '';
+  } catch {
+    googleClientId = ''; // pas de serveur PHP (ex. index.html ouvert en local) : mode local
+  }
+  if (!googleClientId) {
+    state.lists = store.get('lists', { movie: [], tv: [] });
+    return startApp();
+  }
+  try {
+    await enter(await api('me'));
+  } catch {
+    showLogin();
+  }
 }
 
 boot();

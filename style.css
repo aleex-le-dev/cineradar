@@ -612,3 +612,74 @@ dialog.import h3 { padding-right: 40px; }
 @media (max-width: 380px) {
   .pill-btn { padding: 0 11px; font-size: 12px; }
 }
+
+/* ---------- Compte ---------- */
+.actions { position: relative; }
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  margin-left: 4px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  font-weight: 700;
+  font-size: 15px;
+  border: 2px solid var(--surface-2);
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.user-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 250px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 40px #000b;
+  animation: fade .2s var(--ease) both;
+}
+.user-menu .who { display: flex; flex-direction: column; gap: 2px; font-size: 14px; overflow: hidden; }
+.user-menu .who span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.user-menu .btn { margin-top: 12px; height: 42px; font-size: 14px; }
+
+body.locked { overflow: hidden; }
+body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
+
+.auth {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(120% 60% at 50% 0%, #ff4d5a22, transparent 60%),
+    var(--bg);
+}
+.auth-box { width: 100%; max-width: 360px; text-align: center; animation: fade .4s var(--ease) both; }
+.brand.big { font-size: 44px; }
+.auth-tag { margin: 14px 0 32px; color: #c8c8d0; line-height: 1.55; }
+.g-btn { display: flex; justify-content: center; min-height: 44px; }
+.auth .error { margin-top: 14px; }
+.small { font-size: 12px; margin-top: 28px; line-height: 1.5; }
+
+/* ---------- Où regarder ---------- */
+.watch { margin-top: 22px; }
+.watch h4 { font-size: 15px; margin-bottom: 10px; }
+.watch-group { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.watch-label { width: 92px; flex-shrink: 0; font-size: 12px; color: var(--muted); }
+.watch-logos { display: flex; flex-wrap: wrap; gap: 8px; }
+.watch-logos img {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  transition: transform .15s;
+}
+.watch-logos a:hover img { transform: scale(1.08); }
+.watch-credit { margin-top: 4px; font-size: 11px !important; color: #5a5a64 !important; }

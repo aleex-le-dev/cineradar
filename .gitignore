@@ -18,3 +18,7 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Config serveur et données des comptes
+api-config.php
+data/

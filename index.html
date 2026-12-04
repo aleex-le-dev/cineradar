@@ -18,8 +18,23 @@
       <button id="settingsBtn" class="icon-btn" aria-label="Clé API TMDB">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></svg>
       </button>
+      <button id="userBtn" class="avatar" aria-label="Mon compte" hidden></button>
+      <div id="userMenu" class="user-menu" hidden>
+        <div class="who"></div>
+        <button id="logoutBtn" class="btn ghost">Se déconnecter</button>
+      </div>
     </div>
   </header>
+
+  <section id="auth" class="auth" hidden>
+    <div class="auth-box">
+      <div class="brand big">ciné<span>radar</span></div>
+      <p class="auth-tag">Ajoute les films et séries que tu aimes.<br>On te trouve les mieux notés qui leur ressemblent.</p>
+      <div id="gBtn" class="g-btn"></div>
+      <p id="authError" class="error" hidden></p>
+      <p class="muted small">Ta liste est enregistrée sur ton compte et te suit sur tous tes appareils.</p>
+    </div>
+  </section>
 
   <div class="search-wrap">
     <label class="search wrap-inner">
