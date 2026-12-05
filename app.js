@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 17;                    // affichée dans le menu du compte
+const APP_VERSION = 18;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -52,7 +52,7 @@ const state = {
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
-  undo: null,                     // dernières suppressions annulables : { type, items }
+  undo: null,                     // suppressions annulables une par une : { type, steps: [[items]…] }
   removed: { movie: {}, tv: {} }, // titres retirés pas encore envoyés au serveur : id -> date (ms)
   cal: new Set(),                 // évènements déjà ajoutés à Google Agenda : "tv:123:2026-12-06"
 };
@@ -113,8 +113,6 @@ function toast(msg, action = null) {
 // Annuler une suppression : les titres reviennent avec leur classement (date de modification récente,
 // pour l'emporter sur la suppression déjà envoyée aux autres appareils)
 function restore(items, type) {
-  state.undo = null;
-  clearTimeout(undoTimer);
   const now = Date.now();
   const back = items.filter((i) => !inList(i.id, type)).map((i) => ({ ...i, u: now }));
   for (const i of back) delete state.removed[type][i.id];
@@ -250,13 +248,26 @@ function remove(id, type = state.type) {
   render();
 }
 
-// « Annuler » à côté des filtres de Ma liste : les suppressions récentes s'additionnent pendant 60 s
+// « Annuler » à côté des filtres de Ma liste : chaque clic défait la dernière suppression
+// (un titre, ou toute la liste vidée). Le bouton disparaît 5 s après la dernière action.
+const UNDO_MS = 5000;
 let undoTimer;
-function offerUndo(type, items) {
-  const prev = state.undo?.type === type ? state.undo.items : [];
-  state.undo = { type, items: [...prev, ...items] };
+function armUndo() {
   clearTimeout(undoTimer);
-  undoTimer = setTimeout(() => { state.undo = null; render(); }, 60000);
+  undoTimer = setTimeout(() => { state.undo = null; render(); }, UNDO_MS);
+}
+function offerUndo(type, items) {
+  const steps = state.undo?.type === type ? state.undo.steps : [];
+  state.undo = { type, steps: [...steps, items] };
+  armUndo();
+}
+function undoLast() {
+  const u = state.undo;
+  if (!u?.steps.length) return;
+  const items = u.steps.pop();
+  if (u.steps.length) armUndo();
+  else { state.undo = null; clearTimeout(undoTimer); }
+  restore(items, u.type);
 }
 
 function toggle(item, type = state.type) {
@@ -505,12 +516,16 @@ function renderNow() {
   const nTodo = fullList.filter((i) => i.status === 'todo').length;
   const nSeen = fullList.filter((i) => i.status === 'seen').length;
   if (lf === 'wait' && !nWait) state.listFilter[type] = 'all'; // tout est classé : retour à « Tout »
-  const undo = state.undo?.type === type ? state.undo.items : null;
+  const undo = state.undo?.type === type ? state.undo.steps : null;
   $('#listFilter').hidden = !fullList.length && !undo;
   setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['wait', 'À classer', nWait], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
     .filter(([v, , n]) => v !== 'wait' || n)
     .map(([v, label, n]) => `<button class="chip ${v === 'wait' ? 'wait' : ''} ${state.listFilter[type] === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
-    + (undo ? `<button class="chip undo" data-undo title="Remettre ${undo.length > 1 ? `les ${undo.length} titres retirés` : `« ${esc(undo[0].title)} »`} dans ta liste">↶ Annuler${undo.length > 1 ? ` <span>${undo.length}</span>` : ''}</button>` : ''));
+    + (undo ? (() => {
+      const last = undo[undo.length - 1];
+      const what = last.length > 1 ? `les ${last.length} titres retirés` : `« ${esc(last[0].title)} »`;
+      return `<button class="chip undo" data-undo title="Remettre ${what} dans ta liste">↶ Annuler${undo.length > 1 ? ` <span>${undo.length}</span>` : ''}</button>`;
+    })() : ''));
   const lfNow = state.listFilter[type];
   const list = lfNow === 'all' ? fullList : fullList.filter((i) => i.status === lfNow);
   const sel = selectedItem();
@@ -989,7 +1004,7 @@ document.querySelector('main').addEventListener('click', (e) => {
   }
 
   // Ma liste : annuler les dernières suppressions
-  if (e.target.closest('[data-undo]')) return state.undo && restore(state.undo.items, state.undo.type);
+  if (e.target.closest('[data-undo]')) return undoLast();
 
   // Ma liste : filtre Tout / À voir / Déjà vu
   const lfBtn = e.target.closest('[data-lf]');
