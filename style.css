@@ -1213,3 +1213,9 @@ button, a, label, .card { touch-action: manipulation; }
 /* Annuler une suppression : à côté des filtres de Ma liste */
 .chip.undo { color: var(--accent); border-color: #ff4d5a55; background: #ff4d5a14; }
 .chip.undo:hover { background: #ff4d5a26; color: var(--accent); }
+
+/* « À classer » : titre ajouté, pas encore classé Vu / À voir */
+.chip.wait:not(.on) { color: var(--gold); border-color: #ffc94d55; background: #ffc94d12; }
+.status-toggle.wait { box-shadow: 0 0 0 1.5px var(--gold); animation: waitPulse 2s ease-in-out 3; }
+.tile.is-wait .name::before { content: 'À classer · '; color: var(--gold); font-weight: 600; }
+@keyframes waitPulse { 50% { box-shadow: 0 0 0 3px #ffc94d88; } }

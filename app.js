@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 16;                    // affichée dans le menu du compte
+const APP_VERSION = 17;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -207,8 +207,9 @@ const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupé
 // ---------- Liste ----------
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
-  // par défaut, tout titre ajouté est « Déjà vu » (le bouton 🕒 le passe en « À voir »)
-  state.lists[type].push({ ...item, status: item.status || 'seen', u: Date.now() });
+  // nouveau titre : « À classer » jusqu'à ce qu'on choisisse « Vu » ou « À voir » sur son affiche
+  // (import Netflix : « Vu » ; ajout depuis l'agenda « À venir » : « À voir »)
+  state.lists[type].push({ ...item, status: item.status || 'wait', u: Date.now() });
   delete state.removed[type][item.id];
   saveLists();
   if (!silent) toast(`« ${item.title} » ajouté`);
@@ -234,7 +235,7 @@ function markNetflix(type, id) {
   const item = state.lists[type].find((i) => i.id === id);
   if (!item) return;
   item.src = 'netflix';
-  item.status ||= 'seen';
+  if (!item.status || item.status === 'wait') item.status = 'seen'; // vu sur Netflix
   item.u = Date.now();
   saveLists();
 }
@@ -334,7 +335,7 @@ function checkTrueStory(items, type = state.type) {
 }
 
 // Sources des recommandations : seulement les titres « Déjà vu » (un titre « À voir » n'est pas encore un goût)
-const watched = (list) => list.filter((i) => i.status !== 'todo');
+const watched = (list) => list.filter((i) => i.status === 'seen'); // ni « À voir » ni « À classer »
 
 function computeReco() {
   const list = state.lists[state.type];
@@ -449,11 +450,12 @@ function setHTML(node, html) {
 function tile(item, mode, selected = false) {
   state.index.set(k(item.id), item);
   const st = item.status;
+  const waiting = mode === 'list' && st === 'wait';
   const act = mode === 'list'
     ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
       + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
       // classement rapide : interrupteur texte « Vu | À voir »
-      + `<span class="status-toggle" role="group" aria-label="Classement">
+      + `<span class="status-toggle ${waiting ? 'wait' : ''}" role="group" aria-label="${waiting ? 'À classer : vu ou à voir ?' : 'Classement'}">
           <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" aria-pressed="${st === 'seen'}">Vu</span>
           <span class="st ${st === 'todo' ? 'on' : ''}" data-status="todo" data-id="${item.id}" role="button" aria-pressed="${st === 'todo'}">À voir</span>
         </span>`
@@ -463,7 +465,7 @@ function tile(item, mode, selected = false) {
   // Ma liste : un toucher sélectionne le titre (ses équivalents à droite) ; recos : ouvre la fiche
   const click = mode === 'list' ? `data-pick="${item.id}"` : `data-open="${item.id}"`;
   return `
-    <div class="tile ${selected ? 'selected' : ''}">
+    <div class="tile ${selected ? 'selected' : ''} ${waiting ? 'is-wait' : ''}">
       <button class="card" ${click} aria-pressed="${selected}">
         ${poster(item)}
         ${item.vote ? `<span class="badge">${item.vote.toFixed(1)}</span>` : ''}
@@ -492,20 +494,25 @@ function renderNow() {
   if (agendaOn) return renderAgenda();
 
   // Ma liste
-  const fullList = [...state.lists[type]].sort(byRating);
+  // titres « À classer » en tête de la rangée, puis les mieux notés
+  const fullList = [...state.lists[type]].sort((a, b) => (b.status === 'wait') - (a.status === 'wait') || byRating(a, b));
   el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
   $('#clearList').hidden = !fullList.length;
 
   // Filtre de Ma liste : Tout / À voir / Déjà vu
   const lf = state.listFilter[type];
+  const nWait = fullList.filter((i) => i.status === 'wait').length;
   const nTodo = fullList.filter((i) => i.status === 'todo').length;
   const nSeen = fullList.filter((i) => i.status === 'seen').length;
+  if (lf === 'wait' && !nWait) state.listFilter[type] = 'all'; // tout est classé : retour à « Tout »
   const undo = state.undo?.type === type ? state.undo.items : null;
   $('#listFilter').hidden = !fullList.length && !undo;
-  setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
-    .map(([v, label, n]) => `<button class="chip ${lf === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
+  setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['wait', 'À classer', nWait], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
+    .filter(([v, , n]) => v !== 'wait' || n)
+    .map(([v, label, n]) => `<button class="chip ${v === 'wait' ? 'wait' : ''} ${state.listFilter[type] === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
     + (undo ? `<button class="chip undo" data-undo title="Remettre ${undo.length > 1 ? `les ${undo.length} titres retirés` : `« ${esc(undo[0].title)} »`} dans ta liste">↶ Annuler${undo.length > 1 ? ` <span>${undo.length}</span>` : ''}</button>` : ''));
-  const list = lf === 'all' ? fullList : fullList.filter((i) => i.status === lf);
+  const lfNow = state.listFilter[type];
+  const list = lfNow === 'all' ? fullList : fullList.filter((i) => i.status === lfNow);
   const sel = selectedItem();
   // Ma liste reste en haut. Titre sélectionné : sous la liste, lui seul à gauche et ses recommandations à droite.
   $('#recoZone').classList.toggle('split', !!sel);
@@ -516,7 +523,7 @@ function renderNow() {
   setHTML(el.myList, list.length
     ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
     : fullList.length
-      ? `<div class="empty">Aucun titre « ${lf === 'todo' ? 'À voir' : 'Déjà vu'} » pour l'instant.<br>Classe tes titres avec l'interrupteur « Vu / À voir » en bas des affiches.</div>`
+      ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « Vu / À voir » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   $('#pickHint').hidden = !list.length || !!sel;
 
