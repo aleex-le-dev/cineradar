@@ -1010,6 +1010,18 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
   window.scrollTo({ top: 0 });
 }));
 
+// Logo : retour à l'onglet Films (sans recharger la page)
+$('#homeLink').addEventListener('click', (e) => {
+  e.preventDefault();
+  closeSheet();
+  closeSearch();
+  state.view = 'list';
+  state.selected.movie = null;
+  setType('movie');
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
 // ---------- Agenda : prochaines saisons, épisodes et sorties des titres de Ma liste ----------
 // Source : TMDB (prochain épisode diffusé, saisons annoncées, dates de sortie en France).
 const AGENDA_TTL = 12 * 3600 * 1000;             // séries en cours / films à venir : 12 h
