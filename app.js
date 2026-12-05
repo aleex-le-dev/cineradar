@@ -646,6 +646,7 @@ function openSheet(item, type = state.type) {
     </div>`;
   el.sheet.classList.add('open');
   el.sheet.setAttribute('aria-hidden', 'false');
+  const vf = { d: null, trailer: null, prov: undefined };
 
   // Détails : résumé, langues, durée, réalisateur, acteurs (un seul appel TMDB)
   getDetails(type, item.id)
@@ -656,6 +657,7 @@ function openSheet(item, type = state.type) {
       $('#sheetInfo').innerHTML = infoHTML(d, type);
       let best = pickTrailer(d.videos?.results);
       $('#sheetTrailer').innerHTML = trailerHTML(best);
+      vf.d = d; vf.trailer = best; showVF();
       // pas de VF trouvée pour la série : on regarde dans ses dernières saisons
       if (type === 'tv' && (!best || trailerLang(best) !== 'VF')) {
         seasonTrailers(d).then((more) => {
@@ -663,6 +665,7 @@ function openSheet(item, type = state.type) {
           if (better && better !== best && el.sheet.dataset.id === String(item.id) && !$('#sheetTrailer .yt-frame')) {
             best = better;
             $('#sheetTrailer').innerHTML = trailerHTML(better);
+            vf.trailer = better; showVF();
           }
         });
       }
@@ -680,6 +683,16 @@ function openSheet(item, type = state.type) {
   function renderProviders(p) {
     if (el.sheet.dataset.id !== String(item.id)) return;
     $('#sheetWatch').innerHTML = providersHTML(p);
+    vf.prov = p; showVF();
+  }
+
+  // « Version française » : TMDB ne liste pas les doublages, on s'appuie sur des indices fiables
+  function showVF() {
+    if (el.sheet.dataset.id !== String(item.id)) return;
+    const row = $('#vfInfoRow');
+    if (!row || !vf.d) return;
+    const text = vfStatus(vf.d, vf.trailer, vf.prov, type);
+    if (text) { $('#vfInfo').textContent = text; row.hidden = false; }
   }
 }
 
@@ -689,7 +702,7 @@ function getDetails(type, id) {
   const key = k(id, type);
   if (!detailsCache.has(key)) {
     detailsCache.set(key, tmdb(`/${type}/${id}`, {
-      append_to_response: type === 'tv' ? 'credits,aggregate_credits,videos' : 'credits,videos',
+      append_to_response: type === 'tv' ? 'credits,aggregate_credits,videos' : 'credits,videos,release_dates',
       include_video_language: 'fr,en,null', // bandes-annonces en VF, sinon VOSTFR, sinon VO
     }, { priority: true })
       .catch((e) => { detailsCache.delete(key); throw e; }));
@@ -717,6 +730,8 @@ function infoHTML(d, type) {
   if (d.genres?.length) rows.push(['Genre', d.genres.map((g) => g.name).join(', ')]);
   const original = langName(d.original_language);
   if (original) rows.push(['Langue originale', original]);
+  // VF : rempli dès que les indices sont connus (bande-annonce VF, sortie en France, plateformes)
+  if (d.original_language !== 'fr') rows.push(['Version française', '', 'vfInfo']);
   const spoken = [...new Set((d.spoken_languages || []).map((l) => langName(l.iso_639_1)).filter(Boolean))];
   if (spoken.length > 1 || (spoken.length === 1 && spoken[0] !== original)) rows.push(['Langues parlées', spoken.join(', ')]);
   if (type === 'movie') {
@@ -734,7 +749,22 @@ function infoHTML(d, type) {
   if (country) {
     try { rows.push(['Pays', new Intl.DisplayNames(['fr'], { type: 'region' }).of(country)]); } catch { /* code inconnu */ }
   }
-  return rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('');
+  return rows.map(([a, b, id]) => id
+    ? `<div id="${id}Row" hidden><dt>${a}</dt><dd id="${id}"></dd></div>`
+    : `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('');
+}
+
+// Disponibilité en VF, d'après : bande-annonce VF, sortie au cinéma en France, plateformes françaises
+function vfStatus(d, trailer, prov, type) {
+  if (trailer && trailerLang(trailer) === 'VF') return 'Oui · bande-annonce en VF';
+  const fr = d.release_dates?.results?.find((r) => r.iso_3166_1 === 'FR')?.release_dates || [];
+  if (fr.some((r) => r.type === 3 || r.type === 2)) return 'Oui · sorti au cinéma en France';
+  const subs = prov ? [...(prov.flatrate || []), ...(prov.free || []), ...(prov.ads || [])] : [];
+  if (subs.length) return `Oui, très probable · disponible sur ${[...new Set(subs.map((x) => x.provider_name))].slice(0, 2).join(', ')} en France`;
+  if (prov && (prov.rent?.length || prov.buy?.length)) return 'Probable · en location ou achat en France';
+  if (fr.length) return 'Probable · sorti en France';
+  if (prov === undefined) return ''; // plateformes pas encore chargées
+  return trailer && trailerLang(trailer) === 'VOSTFR' ? 'Non trouvée · bande-annonce en VOSTFR' : 'Non trouvée';
 }
 
 // Bande-annonce YouTube : la meilleure vidéo (bande-annonce officielle en français d'abord)
