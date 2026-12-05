@@ -3,7 +3,7 @@
 //  - réponses de l'API TMDB : affichage immédiat du cache puis mise à jour en arrière-plan, 600 max
 //  - fichiers du site : réseau d'abord (les mises à jour s'affichent tout de suite), cache si hors ligne
 //  - api.php (compte, listes) et connexion Google : jamais mis en cache
-const VERSION = 'v6';
+const VERSION = 'v7';
 const IMG_CACHE = 'cr-img-' + VERSION;
 const API_CACHE = 'cr-api-' + VERSION;
 const APP_CACHE = 'cr-app-' + VERSION;
@@ -59,7 +59,8 @@ async function staleWhileRevalidate(e) {
 async function networkFirst(req) {
   const cache = await caches.open(APP_CACHE);
   try {
-    const res = await fetch(req);
+    // no-cache : toujours revalider auprès du serveur (304 si inchangé), jamais une vieille copie du navigateur
+    const res = await fetch(req, { cache: 'no-cache' });
     if (res.ok) cache.put(req, res.clone());
     return res;
   } catch (err) {

@@ -1809,5 +1809,14 @@ for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
 
 // ---------- Cache hors ligne (images et réponses TMDB) ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
+  // Nouvelle version du site installée : on recharge une fois pour l'utiliser tout de suite
+  if (navigator.serviceWorker.controller) {
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded || pushTimer || pushing) return; // jamais pendant une sauvegarde
+      reloaded = true;
+      location.reload();
+    });
+  }
 }
