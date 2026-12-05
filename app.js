@@ -409,8 +409,10 @@ function renderNow() {
   const raw = sel
     ? (genreLoading ? [] : recoFor(sel.id).filter((r) => !selGenre || r.genres?.includes(selGenre)))
     : computeReco();
-  const f = sel ? { noAnime: false, frOnly: false } : state.filters;
-  el.filters.hidden = !!sel || !raw.length;
+  // Équivalents d'un titre : seul le filtre « En français uniquement » reste (coché par défaut)
+  const f = sel ? { noAnime: false, frOnly: state.filters.frOnly } : state.filters;
+  el.filters.hidden = !raw.length;
+  $('#fAnime').closest('label').hidden = !!sel;
   $('#fAnime').checked = f.noAnime;
   $('#fFr').checked = f.frOnly;
   const base = raw.filter((r) => !(f.noAnime && isAnime(r)));
