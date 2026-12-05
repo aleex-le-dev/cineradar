@@ -57,7 +57,7 @@
       <h2>4. Durée de conservation</h2>
       <ul>
         <li><strong>Ta liste</strong> : tant que tu utilises le service. Elle est supprimée immédiatement si tu supprimes ton compte, et automatiquement après <strong>3 ans sans connexion</strong>.</li>
-        <li><strong>Cookie de session</strong> : 30 jours, ou jusqu'à ta déconnexion.</li>
+        <li><strong>Cookie de session</strong> : 30 jours après ta dernière visite, ou jusqu'à ta déconnexion.</li>
         <li><strong>Cache local du navigateur</strong> : de quelques heures à 30 jours. Tu peux l'effacer à tout moment depuis les réglages de ton navigateur.</li>
       </ul>
 
@@ -66,7 +66,7 @@
       <div class="table-wrap">
         <table>
           <tr><th>Nom</th><th>Rôle</th><th>Durée</th></tr>
-          <tr><td><code>cr_auth</code></td><td>Te garder connecté. Contient ton identifiant Google, ton nom, ton e-mail et ta photo, signés pour empêcher toute falsification. Inaccessible aux scripts (HttpOnly) et envoyé uniquement en HTTPS.</td><td>30 jours</td></tr>
+          <tr><td><code>cr_auth</code></td><td>Te garder connecté. Contient ton identifiant Google, ton nom, ton e-mail et ta photo, signés pour empêcher toute falsification. Inaccessible aux scripts (HttpOnly) et envoyé uniquement en HTTPS.</td><td>30 jours après la dernière visite</td></tr>
         </table>
       </div>
       <p style="margin-top:10px">Le <strong>stockage local</strong> de ton navigateur (localStorage et cache hors ligne) garde des copies temporaires des réponses TMDB, des affiches et ton choix du filtre « Sans animés ». Le but est que le site s'affiche plus vite. Ces données restent sur ton appareil et ne sont pas transmises au serveur.</p>

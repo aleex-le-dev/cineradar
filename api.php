@@ -225,6 +225,9 @@ switch ("$method $action") {
 
     case 'GET me':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        // session prolongée à chaque visite (au plus une fois par jour) : on ne se fait plus déconnecter
+        // 30 jours après la connexion si on utilise le site régulièrement
+        if (($user['exp'] ?? 0) - time() < (SESSION_DAYS - 1) * 86400) { unset($user['exp']); issueSession($user, $SECRET); }
         out(publicUser($user));
 
     case 'GET lists':

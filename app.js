@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 41;                    // affichée dans le menu du compte
+const APP_VERSION = 42;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -1331,7 +1331,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') deckFling('todo');
   else if (e.key === 'Enter') { const c = deck.stack.querySelector('.deck-card.front'); if (c) openSheet(deckItem(+c.dataset.id), deck.type); }
 }, true);
-$('#classifyBanner').addEventListener('click', openDeck);
+$('#classifyBanner').addEventListener('click', () => openDeck());
 
 // ---------- Glisser pour changer d'onglet : Films ⇄ Séries ⇄ Agenda ----------
 const VIEWS = ['movie', 'tv', 'agenda'];
@@ -2316,9 +2316,9 @@ async function onGoogleCredential({ credential }) {
 async function enter(user) {
   let lists;
   try {
-    lists = await api('lists');
+    lists = await withRetry(() => api('lists'));
   } catch (e) {
-    return showLogin(e.status === 401 ? '' : 'Impossible de charger ta liste, réessaie.');
+    return e.status === 401 ? showLogin() : showOffline();
   }
   state.user = user;
   // changements faits ici mais jamais arrivés au serveur (réseau coupé, appli fermée) : on les envoie d'abord
@@ -2472,18 +2472,45 @@ async function backfillGenres() {
 // Connexion Google obligatoire : rien n'est affiché tant qu'on n'est pas connecté
 async function boot() {
   try {
-    googleClientId = (await api('config')).clientId || '';
+    googleClientId = (await withRetry(() => api('config'))).clientId || '';
   } catch {
-    return showLogin('Serveur indisponible : le site doit être ouvert en ligne (https://pandou.salutalex.fr).', false);
+    return showOffline();
   }
   if (!googleClientId) {
     return showLogin('La connexion Google n’est pas encore configurée sur le serveur.', false);
   }
+  let me;
   try {
-    await enter(await api('me'));
-  } catch {
-    showLogin();
+    me = await withRetry(() => api('me'));
+  } catch (e) {
+    // seul le serveur peut dire que la session n'est plus valable (401) ; un réseau lent ne déconnecte pas
+    return e.status === 401 ? showLogin() : showOffline();
   }
+  await enter(me);
+}
+
+// Réessaie un appel au serveur après une erreur réseau (0,8 s, 2,5 s, 6 s), jamais après un refus
+async function withRetry(fn) {
+  let last;
+  for (const wait of [0, 800, 2500, 6000]) {
+    if (wait) await sleep(wait);
+    try { return await fn(); } catch (e) {
+      if (e.status && e.status < 500) throw e; // 401, 403… : réponse claire du serveur
+      last = e;
+    }
+  }
+  throw last;
+}
+
+// Serveur injoignable : on le dit, sans déconnecter ; nouvel essai au retour du réseau
+function showOffline() {
+  el.auth.hidden = false;
+  document.body.classList.add('locked');
+  el.gBtn.innerHTML = '';
+  el.authError.hidden = false;
+  el.authError.innerHTML = 'Impossible de joindre CinéRadar. Vérifie ta connexion internet.<br><button type="button" class="btn ghost" id="retryBoot">Réessayer</button>';
+  $('#retryBoot').addEventListener('click', () => location.reload());
+  addEventListener('online', () => location.reload(), { once: true });
 }
 
 // ---------- Actualiser la page : on reste au même endroit ----------
