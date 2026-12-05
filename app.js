@@ -290,6 +290,19 @@ function recoFor(id) {
     .sort(byRating);
 }
 
+// Catégorie principale d'un titre (1er genre TMDB) : undefined pendant le chargement, null si inconnue
+const mainGenres = new Map();
+function mainGenre(item, type = state.type) {
+  const key = k(item.id, type);
+  if (mainGenres.has(key)) return mainGenres.get(key);
+  mainGenres.set(key, undefined);
+  getDetails(type, item.id)
+    .then((d) => mainGenres.set(key, d.genres?.[0]?.id ?? null))
+    .catch(() => mainGenres.set(key, null)) // sans catégorie connue : pas de filtre
+    .finally(render);
+  return undefined;
+}
+
 // Titre de « Ma liste » sélectionné, par catégorie (null = toutes les recommandations)
 function selectedItem() {
   const id = state.selected[state.type];
@@ -385,12 +398,19 @@ function renderNow() {
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
   $('#recoTitle').textContent = sel ? 'Équivalents' : 'Pour toi';
   $('#recoReset').hidden = !sel;
-  $('#recoSub').textContent = "Les mieux notés d'abord";
+  // Titre sélectionné : aucun filtre, uniquement des recommandations de sa catégorie principale
+  const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
+  const genreLoading = !!sel && selGenre === undefined;
+  $('#recoSub').textContent = sel && selGenre && state.genreNames[selGenre]
+    ? `Même catégorie : ${state.genreNames[selGenre]} · les mieux notés d'abord`
+    : "Les mieux notés d'abord";
 
   // Recommandations + filtres (animés, version française) + catégorie
-  const raw = sel ? recoFor(sel.id) : computeReco();
-  const f = state.filters;
-  el.filters.hidden = !raw.length;
+  const raw = sel
+    ? (genreLoading ? [] : recoFor(sel.id).filter((r) => !selGenre || r.genres?.includes(selGenre)))
+    : computeReco();
+  const f = sel ? { noAnime: false, frOnly: false } : state.filters;
+  el.filters.hidden = !!sel || !raw.length;
   $('#fAnime').checked = f.noAnime;
   $('#fFr').checked = f.frOnly;
   const base = raw.filter((r) => !(f.noAnime && isAnime(r)));
@@ -398,7 +418,7 @@ function renderNow() {
   // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
   //  - « En français uniquement » : disponibilité en France
   //  - catégorie « Histoire vraie » : mots-clés TMDB du titre
-  const g = state.genre[type];
+  const g = sel ? null : state.genre[type];
   const isTrue = g === TRUE_STORY;
   const pool = g && !isTrue ? base.filter((r) => r.genres?.includes(g)) : base;
   const status = (r) => {
@@ -423,9 +443,9 @@ function renderNow() {
   const counts = new Map();
   for (const r of all) for (const id of r.genres || []) if (state.genreNames[id]) counts.set(id, (counts.get(id) || 0) + 1);
   if (g && !isTrue && !counts.has(g)) state.genre[type] = null;
-  const current = state.genre[type];
+  const current = sel ? null : state.genre[type];
   const trueCount = all.filter((r) => trueStory(r) === true).length;
-  el.genres.hidden = !all.length;
+  el.genres.hidden = !!sel || !all.length;
   setHTML(el.genres, `<button class="chip ${current ? '' : 'on'}" data-genre="">Tout <span>${all.length}</span></button>`
     + `<button class="chip ${isTrue ? 'on' : ''}" data-genre="${TRUE_STORY}">Histoire vraie${trueCount ? ` <span>${trueCount}</span>` : ''}</button>`
     + [...counts].sort((a, b) => b[1] - a[1]).map(([id, n]) =>
@@ -434,7 +454,7 @@ function renderNow() {
     ? all.filter((r) => trueStory(r) === true)
     : current ? all.filter((r) => r.genres?.includes(current)) : all;
 
-  const loading = sel ? state.pending.has(k(sel.id)) : [...state.pending].some((p) => p.startsWith(type + ':'));
+  const loading = sel ? genreLoading || state.pending.has(k(sel.id)) : [...state.pending].some((p) => p.startsWith(type + ':'));
   const checkingNote = checking ? `<p class="checking muted">${checkingWhat}</p>` : '';
   if (reco.length) {
     const shown = reco.slice(0, state.recoLimit);
@@ -448,7 +468,8 @@ function renderNow() {
     setHTML(el.reco, Array.from({ length: 9 }, () => '<div class="tile"><div class="card skel"></div></div>').join(''));
   } else {
     setHTML(el.reco, `<div class="empty">${list.length
-      ? (raw.length ? 'Aucun titre ne correspond à ces filtres.' : 'Pas encore de recommandations pour ces titres.')
+      ? (sel ? 'Aucun équivalent de la même catégorie pour ce titre.'
+        : raw.length ? 'Aucun titre ne correspond à ces filtres.' : 'Pas encore de recommandations pour ces titres.')
       : 'Tes recommandations apparaîtront ici, triées par note.'}</div>`);
   }
 }
