@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 44;                    // affichée dans le menu du compte
+const APP_VERSION = 45;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -756,8 +756,8 @@ function openSheet(item, type = state.type) {
         ${item.year ? `<span>${item.year}</span>` : ''}
       </div>
       <p id="sheetOverview">${item.overview ? esc(item.overview) : '<span class="muted">Chargement du résumé…</span>'}</p>
-      <div id="sheetTrailer" class="trailer"></div>
-      <div id="sheetInfo" class="info"></div>
+      <div id="sheetTrailer" class="trailer"><h4>Bande-annonce</h4><div class="yt skel" aria-hidden="true"></div></div>
+      <div id="sheetInfo" class="info"><div class="info-skel" aria-hidden="true">${'<span class="skel"></span>'.repeat(6)}</div></div>
       <div id="sheetWatch" class="watch"><span class="muted">Recherche des plateformes…</span></div>
       <div id="sheetCast" class="cast"></div>
       <div id="sheetActions" class="sheet-actions">${sheetActions(item, type)}</div>
@@ -790,7 +790,10 @@ function openSheet(item, type = state.type) {
       $('#sheetCast').innerHTML = castHTML(d);
     })
     .catch(() => {
-      if (el.sheet.dataset.id !== String(item.id) || item.overview) return;
+      if (el.sheet.dataset.id !== String(item.id)) return;
+      $('#sheetTrailer').innerHTML = ''; // détails introuvables : on retire les emplacements réservés
+      $('#sheetInfo').innerHTML = '';
+      if (item.overview) return;
       $('#sheetOverview').innerHTML = '<span class="muted">Pas de résumé disponible.</span>';
     });
 

@@ -1661,3 +1661,21 @@ body.locked .install-bar, body.deck-open .install-bar { display: none; }
 .sa-row .btn.seen.on { background: #4ade80; color: #0a0a0c; border-color: #4ade80; }
 .sa-remove { display: block; margin: 14px auto 0; color: var(--muted); font-size: 13px; }
 .sa-remove:hover { color: var(--accent); }
+
+/* Fiche : emplacements réservés pendant le chargement (rien ne saute) */
+.yt.skel { aspect-ratio: 16 / 9; border-radius: 14px; }
+.info-skel { display: grid; gap: 12px; margin-top: 20px; }
+.info-skel .skel { height: 14px; border-radius: 6px; }
+.info-skel .skel:nth-child(odd) { width: 70%; }
+.info-skel .skel:nth-child(even) { width: 85%; }
+
+/* Fiche : « À voir » / « Déjà vu » toujours visibles en bas */
+.sheet-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin: 20px -20px -24px;
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--surface) 22%);
+}
+.sheet-actions .sa-remove { margin-top: 10px; }
