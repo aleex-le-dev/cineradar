@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 43;                    // affichée dans le menu du compte
+const APP_VERSION = 44;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -760,9 +760,7 @@ function openSheet(item, type = state.type) {
       <div id="sheetInfo" class="info"></div>
       <div id="sheetWatch" class="watch"><span class="muted">Recherche des plateformes…</span></div>
       <div id="sheetCast" class="cast"></div>
-      <button class="btn ${on ? 'ghost' : ''}" data-toggle="${item.id}" data-type="${type}">
-        ${on ? ICON.x + ' Retirer de ma liste' : ICON.plus + ' Ajouter à ma liste'}
-      </button>
+      <div id="sheetActions" class="sheet-actions">${sheetActions(item, type)}</div>
     </div>`;
   el.sheet.classList.add('open');
   el.sheet.setAttribute('aria-hidden', 'false');
@@ -978,6 +976,15 @@ function providersHTML(p) {
     + '<p class="watch-credit">Données JustWatch via TMDB</p>';
 }
 
+// Bas de la fiche : « À voir » / « Déjà vu » (ajout direct, déjà classé) et « Retirer » si le titre est dans la liste
+function sheetActions(item, type) {
+  const cur = state.lists[type].find((i) => i.id === item.id);
+  const st = cur?.status;
+  const b = (status, label) => `<button class="btn sa-btn ${status} ${st === status ? 'on' : ''}" data-sheet-status="${status}" data-id="${item.id}" data-type="${type}" aria-pressed="${st === status}">${st === status ? '✓ ' : ''}${label}</button>`;
+  return `<div class="sa-row">${b('todo', 'À voir')}${b('seen', 'Déjà vu')}</div>`
+    + (cur ? `<button class="text-btn sa-remove" data-toggle="${item.id}" data-type="${type}">Retirer de ma liste</button>` : '');
+}
+
 function closeSheet() {
   el.sheet.classList.remove('open');
   el.sheet.setAttribute('aria-hidden', 'true');
@@ -1002,13 +1009,28 @@ el.sheet.addEventListener('click', (e) => {
     return;
   }
 
+  // « À voir » / « Déjà vu » : ajoute le titre déjà classé, ou change son classement
+  const sb = e.target.closest('[data-sheet-status]');
+  if (sb) {
+    const type = sb.dataset.type;
+    const id = +sb.dataset.id;
+    const status = sb.dataset.sheetStatus;
+    const item = state.lists[type].find((i) => i.id === id) || state.index.get(k(id, type));
+    if (!item) return;
+    if (inList(id, type)) setStatus(id, status, type);
+    else {
+      add({ ...item, status }, type, { silent: true });
+      toast(`« ${item.title} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`);
+    }
+    setHTML($('#sheetActions'), sheetActions(item, type));
+    return;
+  }
+
   const t = e.target.closest('[data-toggle]');
   if (t) {
     const type = t.dataset.type || state.type;
-    toggle(state.index.get(k(+t.dataset.toggle, type)), type);
+    remove(+t.dataset.toggle, type);
     closeSheet();
-    if (!el.results.hidden) { closeSearch(); state.view = 'list'; render(); }
-    if (state.view === 'list') setType(type); // un ajout de série depuis l'onglet Films bascule sur Séries
   }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });

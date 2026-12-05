@@ -1650,3 +1650,14 @@ body.locked .install-bar, body.deck-open .install-bar { display: none; }
   animation: fade .4s .3s var(--ease) both; /* invisible si la vérification est rapide */
 }
 .splash .brand { font-size: 44px; }
+
+/* Bas de la fiche : « À voir » / « Déjà vu » */
+.sheet-actions { margin-top: 20px; }
+.sa-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sa-row .btn { margin-top: 0; background: var(--surface-2); color: var(--text); border: 2px solid transparent; }
+.sa-row .btn.todo { color: var(--gold); border-color: #ffc94d55; }
+.sa-row .btn.seen { color: #4ade80; border-color: #4ade8055; }
+.sa-row .btn.todo.on { background: var(--gold); color: #0a0a0c; border-color: var(--gold); }
+.sa-row .btn.seen.on { background: #4ade80; color: #0a0a0c; border-color: #4ade80; }
+.sa-remove { display: block; margin: 14px auto 0; color: var(--muted); font-size: 13px; }
+.sa-remove:hover { color: var(--accent); }
