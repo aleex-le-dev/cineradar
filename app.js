@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 13;                    // affichée dans le menu du compte
+const APP_VERSION = 14;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -95,11 +95,31 @@ function norm(m) {
 }
 
 let toastTimer;
-function toast(msg) {
-  el.toast.textContent = msg;
+function toast(msg, action = null) {
+  el.toast.replaceChildren(msg);
+  el.toast.classList.toggle('has-action', !!action);
+  if (action) {
+    // bouton d'action (ex. « Annuler ») : le message reste plus longtemps
+    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: action.label });
+    btn.addEventListener('click', () => { el.toast.classList.remove('show'); action.run(); }, { once: true });
+    el.toast.append(btn);
+  }
   el.toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.toast.classList.remove('show'), 1800);
+  toastTimer = setTimeout(() => el.toast.classList.remove('show'), action ? 6000 : 1800);
+}
+
+// Annuler une suppression : les titres reviennent avec leur classement (date de modification récente,
+// pour l'emporter sur la suppression déjà envoyée aux autres appareils)
+function restore(items, type) {
+  const now = Date.now();
+  const back = items.filter((i) => !inList(i.id, type)).map((i) => ({ ...i, u: now }));
+  for (const i of back) delete state.removed[type][i.id];
+  state.lists[type].push(...back);
+  saveLists();
+  render();
+  for (const i of back) fetchReco(type, i.id);
+  toast(back.length > 1 ? `${back.length} titres restaurés` : back.length ? `« ${back[0].title} » restauré` : 'Déjà dans ta liste');
 }
 
 // ---------- API ----------
@@ -222,7 +242,7 @@ function remove(id, type = state.type) {
   if (item) state.removed[type][id] = Date.now(); // les autres appareils le retireront aussi
   saveLists();
   saveReco();
-  if (item) toast(`« ${item.title} » retiré`);
+  if (item) toast(`« ${item.title} » retiré`, { label: 'Annuler', run: () => restore([item], type) });
   render();
 }
 
@@ -1653,12 +1673,13 @@ $('#clearList').addEventListener('click', () => {
   const what = type === 'movie' ? `tes ${n} film${n > 1 ? 's' : ''}` : `tes ${n} série${n > 1 ? 's' : ''}`;
   if (!confirm(`Vider ta liste ? ${what[0].toUpperCase() + what.slice(1)} seront retirés.`)) return;
   const now = Date.now();
-  for (const i of state.lists[type]) state.removed[type][i.id] = now;
+  const removed = state.lists[type];
+  for (const i of removed) state.removed[type][i.id] = now;
   state.lists[type] = [];
   saveLists();
   saveReco();
   render();
-  toast('Liste vidée');
+  toast('Liste vidée', { label: 'Annuler', run: () => restore(removed, type) });
 });
 
 // ---------- Compte : connexion Google + liste sur le serveur (api.php) ----------

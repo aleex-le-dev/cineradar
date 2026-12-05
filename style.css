@@ -486,6 +486,17 @@ dialog a { display: inline-block; margin-top: 12px; color: var(--muted); font-si
   pointer-events: none;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.has-action { display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 16px; }
+.toast.show.has-action { pointer-events: auto; }
+.toast button {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #0a0a0c;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
 
 .credit {
   margin: 40px 0 0;
