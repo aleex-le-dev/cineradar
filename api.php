@@ -88,6 +88,9 @@ function cleanItem(mixed $i): ?array {
         'vote' => is_numeric($i['vote'] ?? null) ? max(0, min(10, round((float) $i['vote'], 1))) : 0,
         'votes' => is_int($i['votes'] ?? null) ? max(0, $i['votes']) : 0,
         'overview' => $str($i['overview'] ?? '', 2000),
+        'genres' => array_values(array_slice(array_filter(is_array($i['genres'] ?? null) ? $i['genres'] : [], 'is_int'), 0, 10)),
+        'status' => in_array($i['status'] ?? null, ['seen', 'todo'], true) ? $i['status'] : null, // déjà vu / à voir
+        'src' => ($i['src'] ?? null) === 'netflix' ? 'netflix' : null,                         // importé de Netflix
     ];
 }
 

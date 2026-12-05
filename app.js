@@ -15,6 +15,8 @@ const ICON = {
   plus:  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>',
   x:     '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  eye:   '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
 };
 
 // ---------- Storage ----------
@@ -39,6 +41,7 @@ const state = {
   results: [],
   recoLimit: RECO_PAGE,
   selected: { movie: null, tv: null }, // titre de « Ma liste » dont on affiche les équivalents
+  listFilter: { movie: 'all', tv: 'all' }, // filtre de Ma liste : all / todo (à voir) / seen (déjà vu)
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
@@ -173,12 +176,32 @@ const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupé
 // ---------- Liste ----------
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
-  state.lists[type].push(item);
+  // ajout manuel ou depuis les recommandations : « À voir » par défaut (l'import Netflix passe « Déjà vu »)
+  state.lists[type].push({ ...item, status: item.status || 'todo' });
   saveLists();
   if (!silent) toast(`« ${item.title} » ajouté`);
   render();
   fetchReco(type, item.id);
   return true;
+}
+
+// Classement rapide d'un titre de Ma liste : « À voir » / « Déjà vu » (re-cliquer retire le classement)
+function setStatus(id, status, type = state.type) {
+  const item = state.lists[type].find((i) => i.id === id);
+  if (!item) return;
+  item.status = item.status === status ? null : status;
+  saveLists();
+  render();
+  toast(item.status ? `« ${item.title} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}` : `« ${item.title} » non classé`);
+}
+
+// Titre importé de Netflix mais déjà présent : icône Netflix + « Déjà vu » s'il n'était pas classé
+function markNetflix(type, id) {
+  const item = state.lists[type].find((i) => i.id === id);
+  if (!item) return;
+  item.src = 'netflix';
+  item.status ||= 'seen';
+  saveLists();
 }
 
 function remove(id, type = state.type) {
@@ -347,9 +370,16 @@ function setHTML(node, html) {
 
 function tile(item, mode, selected = false) {
   state.index.set(k(item.id), item);
+  const st = item.status;
   const act = mode === 'list'
     ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
       + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
+      // classement rapide : à voir / déjà vu
+      + `<span class="status-bar">
+          <span class="st ${st === 'todo' ? 'on' : ''}" data-status="todo" data-id="${item.id}" role="button" title="À voir" aria-label="À voir" aria-pressed="${st === 'todo'}">${ICON.clock}</span>
+          <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" title="Déjà vu" aria-label="Déjà vu" aria-pressed="${st === 'seen'}">${ICON.eye}</span>
+        </span>`
+      + (item.src === 'netflix' ? '<span class="src-nf" title="Importé de Netflix" aria-label="Importé de Netflix">N</span>' : '')
     : `<span class="act" data-add="${item.id}" aria-label="Ajouter">${ICON.plus}</span>`;
   const hits = item.hits > 1 ? `<span class="hits" title="Recommandé par ${item.hits} titres de ta liste">×${item.hits}</span>` : '';
   // Ma liste : un toucher sélectionne le titre (ses équivalents à droite) ; recos : ouvre la fiche
@@ -380,9 +410,18 @@ function renderNow() {
   el.q.placeholder = LABEL[type].search;
 
   // Ma liste
-  const list = [...state.lists[type]].sort(byRating);
-  el.listCount.textContent = list.length ? `${list.length} titre${list.length > 1 ? 's' : ''}` : '';
-  $('#clearList').hidden = !list.length;
+  const fullList = [...state.lists[type]].sort(byRating);
+  el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
+  $('#clearList').hidden = !fullList.length;
+
+  // Filtre de Ma liste : Tout / À voir / Déjà vu
+  const lf = state.listFilter[type];
+  const nTodo = fullList.filter((i) => i.status === 'todo').length;
+  const nSeen = fullList.filter((i) => i.status === 'seen').length;
+  $('#listFilter').hidden = !fullList.length;
+  setHTML($('#listFilter'), [['all', 'Tout', fullList.length], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
+    .map(([v, label, n]) => `<button class="chip ${lf === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join(''));
+  const list = lf === 'all' ? fullList : fullList.filter((i) => i.status === lf);
   const sel = selectedItem();
   // Ma liste reste en haut. Titre sélectionné : sous la liste, lui seul à gauche et ses recommandations à droite.
   $('#recoZone').classList.toggle('split', !!sel);
@@ -392,7 +431,9 @@ function renderNow() {
   if (!sel) state.selected[type] = null;
   setHTML(el.myList, list.length
     ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
-    : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
+    : fullList.length
+      ? `<div class="empty">Aucun titre « ${lf === 'todo' ? 'À voir' : 'Déjà vu'} » pour l'instant.<br>Classe tes titres avec les boutons ${lf === 'todo' ? '🕒' : '👁'} sur les affiches.</div>`
+      : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   $('#pickHint').hidden = !list.length || !!sel;
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
@@ -775,6 +816,14 @@ document.querySelector('main').addEventListener('click', (e) => {
     return render();
   }
 
+  // Ma liste : filtre Tout / À voir / Déjà vu
+  const lfBtn = e.target.closest('[data-lf]');
+  if (lfBtn) { state.listFilter[state.type] = lfBtn.dataset.lf; return render(); }
+
+  // Boutons sur les affiches : à voir / déjà vu
+  const stBtn = e.target.closest('[data-status]');
+  if (stBtn) return setStatus(+stBtn.dataset.id, stBtn.dataset.status);
+
   const rm = e.target.closest('[data-remove]');
   if (rm) return remove(+rm.dataset.remove);
 
@@ -992,7 +1041,11 @@ el.impGo.addEventListener('click', async () => {
   await Promise.all(candidates.map(async (c) => {
     try {
       const m = await matchCandidate(c);
-      if (m) { if (add(m.item, m.type, { silent: true })) added[m.type]++; }
+      if (m) {
+        // vient de l'historique Netflix : déjà vu
+        if (add({ ...m.item, src: 'netflix', status: 'seen' }, m.type, { silent: true })) added[m.type]++;
+        else markNetflix(m.type, m.item.id); // déjà dans la liste : on ajoute juste l'icône et le statut
+      }
       else missing.push(c.query);
     } catch {
       missing.push(c.query);
