@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 33;                    // affichée dans le menu du compte
+const APP_VERSION = 34;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -1142,6 +1142,11 @@ function openDeck(type = state.type) {
 function placeDeck() {
   if (deck.el.hidden) return;
   deck.el.style.top = Math.max(0, Math.round(document.querySelector('header.top').getBoundingClientRect().bottom)) + 'px';
+  // carte aux proportions d'une affiche (2:3) : rien n'est rogné sur grand écran
+  deck.stack.style.maxWidth = deck.stack.style.maxHeight = '';
+  const h = deck.stack.clientHeight, w = deck.stack.clientWidth;
+  if (h > w * 1.5) deck.stack.style.maxHeight = Math.round(w * 1.5) + 'px';      // écran haut : on limite la hauteur
+  else deck.stack.style.maxWidth = Math.round(h / 1.5) + 'px';                     // écran large : on limite la largeur
 }
 window.addEventListener('resize', placeDeck);
 
@@ -1172,7 +1177,7 @@ const deckItem = (id) => state.lists[deck.type].find((i) => i.id === id);
 function deckCard(item, top) {
   const genres = (item.genres || []).map((g) => state.genreNames[g]).filter(Boolean).slice(0, 3).join(' · ');
   return `
-    <div class="deck-card ${top ? 'top' : 'next'}" data-id="${item.id}">
+    <div class="deck-card ${top ? 'front' : 'next'}" data-id="${item.id}">
       ${item.poster
         ? `<img src="${IMG}w500${item.poster}" srcset="${IMG}w342${item.poster} 342w, ${IMG}w500${item.poster} 500w, ${IMG}w780${item.poster} 780w" sizes="(min-width: 600px) 400px, 92vw" alt="" draggable="false" decoding="async">`
         : `<div class="noimg">${esc(item.title)}</div>`}
@@ -1236,7 +1241,7 @@ function deckUndo() {
 }
 
 // Envoie la carte hors de l'écran (animation), puis classe
-function deckFling(status, card = deck.stack.querySelector('.deck-card.top')) {
+function deckFling(status, card = deck.stack.querySelector('.deck-card.front')) {
   if (!card || card.classList.contains('gone')) return;
   const dir = status === 'seen' ? 1 : status === 'todo' ? -1 : 0;
   card.classList.add('gone', 'show-' + status);
@@ -1252,7 +1257,7 @@ const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 // Glisser la carte du dessus avec le doigt (ou la souris)
 let drag = null;
 deck.stack.addEventListener('pointerdown', (e) => {
-  const card = e.target.closest('.deck-card.top');
+  const card = e.target.closest('.deck-card.front');
   if (!card || card.classList.contains('gone') || e.target.closest('button') || e.button > 0) return;
   drag = { card, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now() };
   try { card.setPointerCapture(e.pointerId); } catch {}
@@ -1306,7 +1311,7 @@ document.addEventListener('keydown', (e) => {
   if (deck.el.hidden || el.sheet.classList.contains('open')) return;
   if (e.key === 'ArrowRight') deckFling('seen');
   else if (e.key === 'ArrowLeft') deckFling('todo');
-  else if (e.key === 'Enter') { const c = deck.stack.querySelector('.deck-card.top'); if (c) openSheet(deckItem(+c.dataset.id), deck.type); }
+  else if (e.key === 'Enter') { const c = deck.stack.querySelector('.deck-card.front'); if (c) openSheet(deckItem(+c.dataset.id), deck.type); }
   else if (e.key === 'Escape') closeDeck();
   else if ((e.ctrlKey || e.metaKey) && e.key === 'z') deckUndo();
 }, true);
