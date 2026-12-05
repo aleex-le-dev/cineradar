@@ -646,7 +646,7 @@ function openSheet(item, type = state.type) {
     </div>`;
   el.sheet.classList.add('open');
   el.sheet.setAttribute('aria-hidden', 'false');
-  const vf = { d: null, trailer: null, prov: undefined };
+  const vf = { d: null, trailer: null };
 
   // Détails : résumé, langues, durée, réalisateur, acteurs (un seul appel TMDB)
   getDetails(type, item.id)
@@ -683,16 +683,15 @@ function openSheet(item, type = state.type) {
   function renderProviders(p) {
     if (el.sheet.dataset.id !== String(item.id)) return;
     $('#sheetWatch').innerHTML = providersHTML(p);
-    vf.prov = p; showVF();
   }
 
-  // « Version française » : TMDB ne liste pas les doublages, on s'appuie sur des indices fiables
+  // TMDB ne liste pas les doublages : la VF n'est affichée que si elle est certaine
   function showVF() {
-    if (el.sheet.dataset.id !== String(item.id)) return;
-    const row = $('#vfInfoRow');
-    if (!row || !vf.d) return;
-    const text = vfStatus(vf.d, vf.trailer, vf.prov, type);
-    if (text) { $('#vfInfo').textContent = text; row.hidden = false; }
+    if (el.sheet.dataset.id !== String(item.id) || !vf.d) return;
+    const row = $('#langInfoRow');
+    if (!row || vf.d.original_language === 'fr' || !hasVF(vf.d, vf.trailer)) return;
+    row.querySelector('dt').textContent = 'Langues';
+    row.querySelector('dd').textContent = `${langName(vf.d.original_language)} (VO) · Français (VF)`;
   }
 }
 
@@ -729,9 +728,8 @@ function infoHTML(d, type) {
   const rows = [];
   if (d.genres?.length) rows.push(['Genre', d.genres.map((g) => g.name).join(', ')]);
   const original = langName(d.original_language);
-  if (original) rows.push(['Langue originale', original]);
-  // VF : rempli dès que les indices sont connus (bande-annonce VF, sortie en France, plateformes)
-  if (d.original_language !== 'fr') rows.push(['Version française', '', 'vfInfo']);
+  // « Langues » : la VF est ajoutée seulement si elle est certaine (bande-annonce VF ou sortie en salles en France)
+  if (original) rows.push(['Langue originale', original, 'langInfo']);
   const spoken = [...new Set((d.spoken_languages || []).map((l) => langName(l.iso_639_1)).filter(Boolean))];
   if (spoken.length > 1 || (spoken.length === 1 && spoken[0] !== original)) rows.push(['Langues parlées', spoken.join(', ')]);
   if (type === 'movie') {
@@ -749,22 +747,14 @@ function infoHTML(d, type) {
   if (country) {
     try { rows.push(['Pays', new Intl.DisplayNames(['fr'], { type: 'region' }).of(country)]); } catch { /* code inconnu */ }
   }
-  return rows.map(([a, b, id]) => id
-    ? `<div id="${id}Row" hidden><dt>${a}</dt><dd id="${id}"></dd></div>`
-    : `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('');
+  return rows.map(([a, b, id]) => `<div${id ? ` id="${id}Row"` : ''}><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('');
 }
 
-// Disponibilité en VF, d'après : bande-annonce VF, sortie au cinéma en France, plateformes françaises
-function vfStatus(d, trailer, prov, type) {
-  if (trailer && trailerLang(trailer) === 'VF') return 'Oui · bande-annonce en VF';
+// VF certaine : bande-annonce doublée en français, ou sortie en salles en France
+function hasVF(d, trailer) {
+  if (trailer && trailerLang(trailer) === 'VF') return true;
   const fr = d.release_dates?.results?.find((r) => r.iso_3166_1 === 'FR')?.release_dates || [];
-  if (fr.some((r) => r.type === 3 || r.type === 2)) return 'Oui · sorti au cinéma en France';
-  const subs = prov ? [...(prov.flatrate || []), ...(prov.free || []), ...(prov.ads || [])] : [];
-  if (subs.length) return `Oui, très probable · disponible sur ${[...new Set(subs.map((x) => x.provider_name))].slice(0, 2).join(', ')} en France`;
-  if (prov && (prov.rent?.length || prov.buy?.length)) return 'Probable · en location ou achat en France';
-  if (fr.length) return 'Probable · sorti en France';
-  if (prov === undefined) return ''; // plateformes pas encore chargées
-  return trailer && trailerLang(trailer) === 'VOSTFR' ? 'Non trouvée · bande-annonce en VOSTFR' : 'Non trouvée';
+  return fr.some((r) => r.type === 2 || r.type === 3);
 }
 
 // Bande-annonce YouTube : la meilleure vidéo (bande-annonce officielle en français d'abord)
