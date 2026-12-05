@@ -551,6 +551,7 @@ function openSheet(item, type = state.type) {
         ${item.year ? `<span>${item.year}</span>` : ''}
       </div>
       <p id="sheetOverview">${item.overview ? esc(item.overview) : '<span class="muted">Chargement du résumé…</span>'}</p>
+      <div id="sheetTrailer" class="trailer"></div>
       <div id="sheetInfo" class="info"></div>
       <div id="sheetWatch" class="watch"><span class="muted">Recherche des plateformes…</span></div>
       <div id="sheetCast" class="cast"></div>
@@ -568,6 +569,7 @@ function openSheet(item, type = state.type) {
       if (el.sheet.dataset.id !== String(item.id)) return;
       $('#sheetOverview').innerHTML = item.overview ? esc(item.overview) : '<span class="muted">Pas de résumé disponible.</span>';
       $('#sheetInfo').innerHTML = infoHTML(d, type);
+      $('#sheetTrailer').innerHTML = trailerHTML(d);
       $('#sheetCast').innerHTML = castHTML(d);
     })
     .catch(() => {
@@ -590,7 +592,10 @@ const detailsCache = new Map();
 function getDetails(type, id) {
   const key = k(id, type);
   if (!detailsCache.has(key)) {
-    detailsCache.set(key, tmdb(`/${type}/${id}`, { append_to_response: type === 'tv' ? 'credits,aggregate_credits' : 'credits' }, { priority: true })
+    detailsCache.set(key, tmdb(`/${type}/${id}`, {
+      append_to_response: type === 'tv' ? 'credits,aggregate_credits,videos' : 'credits,videos',
+      include_video_language: 'fr,en,null', // bandes-annonces en français, sinon en anglais
+    }, { priority: true })
       .catch((e) => { detailsCache.delete(key); throw e; }));
   }
   return detailsCache.get(key);
@@ -634,6 +639,28 @@ function infoHTML(d, type) {
     try { rows.push(['Pays', new Intl.DisplayNames(['fr'], { type: 'region' }).of(country)]); } catch { /* code inconnu */ }
   }
   return rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('');
+}
+
+// Bande-annonce YouTube : la meilleure vidéo (bande-annonce officielle en français d'abord)
+function pickTrailer(d) {
+  const vids = (d.videos?.results || []).filter((v) => v.site === 'YouTube' && /^[\w-]{6,20}$/.test(v.key));
+  const score = (v) =>
+    (v.type === 'Trailer' ? 100 : v.type === 'Teaser' ? 50 : v.type === 'Clip' ? 10 : 0)
+    + (v.iso_639_1 === 'fr' ? 40 : v.iso_639_1 === 'en' ? 10 : 0)
+    + (v.official ? 5 : 0);
+  return vids.filter((v) => score(v) >= 50).sort((a, b) => score(b) - score(a))[0] || null;
+}
+
+// Façade légère : l'image + ▶, le lecteur YouTube (lourd) ne se charge qu'au clic
+function trailerHTML(d) {
+  const v = pickTrailer(d);
+  if (!v) return '';
+  const lang = v.iso_639_1 === 'fr' ? 'VF' : v.iso_639_1 === 'en' ? 'VO' : '';
+  return `<h4>Bande-annonce${lang ? ` <span class="muted">${lang}</span>` : ''}</h4>
+    <button class="yt" data-yt="${v.key}" aria-label="Lire la bande-annonce">
+      <img src="https://i.ytimg.com/vi/${v.key}/hqdefault.jpg" width="480" height="360" alt="" loading="lazy" decoding="async">
+      <span class="yt-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>
+    </button>`;
 }
 
 function castHTML(d) {
@@ -699,10 +726,25 @@ function closeSheet() {
   el.sheet.classList.remove('open');
   el.sheet.setAttribute('aria-hidden', 'true');
   delete el.sheet.dataset.id;
+  el.sheetBody.querySelectorAll('iframe').forEach((f) => f.remove()); // coupe la bande-annonce
 }
 
 el.sheet.addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) return closeSheet();
+
+  // Bande-annonce : on remplace l'image par le lecteur YouTube (sans cookies publicitaires)
+  const yt = e.target.closest('[data-yt]');
+  if (yt) {
+    const frame = document.createElement('iframe');
+    frame.src = `https://www.youtube-nocookie.com/embed/${yt.dataset.yt}?autoplay=1&rel=0&playsinline=1&hl=fr&cc_lang_pref=fr`;
+    frame.title = 'Bande-annonce';
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.allowFullscreen = true;
+    frame.className = 'yt-frame';
+    yt.replaceWith(frame);
+    return;
+  }
+
   const t = e.target.closest('[data-toggle]');
   if (t) {
     const type = t.dataset.type || state.type;
