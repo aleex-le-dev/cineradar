@@ -1542,3 +1542,13 @@ main.slide-r { animation: slide-r .28s var(--ease); }
 .deck-head .deck-count { font-size: 12.5px; color: var(--muted); }
 .deck-actions { grid-template-columns: 1fr 1fr; }
 .deck-card { cursor: pointer; }
+
+/* Classement sous l'en-tête : le logo et la recherche restent visibles */
+body.deck-open { overflow: hidden; }
+body.deck-open .tabs { visibility: hidden; }
+.deck {
+  z-index: 19;                     /* sous la barre de recherche (20) et le menu du compte */
+  padding-top: 4px;
+  background: var(--bg);
+}
+.user-menu { z-index: 48; }

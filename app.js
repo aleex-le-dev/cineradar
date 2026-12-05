@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 31;                    // affichée dans le menu du compte
+const APP_VERSION = 32;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -714,6 +714,7 @@ function closeSearch() {
 
 el.q.addEventListener('input', () => {
   const has = !!el.q.value.trim();
+  if (has) closeDeck(); // une recherche passe devant le classement
   showSearch(has);
   if (has) runSearch();
 });
@@ -1131,15 +1132,24 @@ function openDeck(type = state.type) {
   deck.done = [];
   if (!deck.queue.length) return;
   closeSheet();
+  window.scrollTo({ top: 0 });
   deck.el.hidden = false;
-  document.body.classList.add('locked');
+  document.body.classList.add('deck-open');
+  placeDeck();
   renderDeck();
 }
+
+// Le classement s'affiche sous le logo et la barre de recherche, qui restent visibles
+function placeDeck() {
+  if (deck.el.hidden) return;
+  deck.el.style.top = Math.max(0, Math.round(document.querySelector('.search-wrap').getBoundingClientRect().bottom - 6)) + 'px';
+}
+window.addEventListener('resize', placeDeck);
 
 function closeDeck() {
   if (deck.el.hidden) return;
   deck.el.hidden = true;
-  document.body.classList.remove('locked');
+  document.body.classList.remove('deck-open');
   const n = deck.done.filter((d) => d.status !== 'skip').length + (deck.carried || 0);
   deck.carried = 0;
   if (n) toast(`${n} titre${n > 1 ? 's' : ''} classé${n > 1 ? 's' : ''}`);
@@ -1383,6 +1393,7 @@ document.querySelector('main').addEventListener('touchend', (e) => {
 // Logo : retour à l'onglet Films (sans recharger la page)
 $('#homeLink').addEventListener('click', (e) => {
   e.preventDefault();
+  closeDeck();
   closeSheet();
   closeSearch();
   state.view = 'list';
