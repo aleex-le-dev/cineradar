@@ -1681,3 +1681,12 @@ body.locked .install-bar, body.deck-open .install-bar { display: none; }
 .sheet-actions .sa-remove { margin-top: 10px; }
 .ag-tag { white-space: nowrap; }
 .ag-tag.episode { background: #4ade8026; color: #4ade80; }
+/* Agenda : la ligne passe à la ligne plutôt que d'être coupée (2 lignes au plus) */
+.ag-what {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.45;
+}

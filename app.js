@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 47;                    // affichée dans le menu du compte
+const APP_VERSION = 48;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -1608,9 +1608,9 @@ function agendaLabel(e) {
     case 'premiere': return { tag: 'Nouvelle série', what: e.eps ? `S1 · ${e.eps} épisodes` : 'S1 · É1' };
     case 'season':   return { tag: `Saison ${e.season}`, what: e.eps > 1 ? `${e.eps} épisodes` : '' };
     case 'episode':  return { tag: `S${e.season} · É${e.ep}`, what: e.epName && !/^(Épisode|Episode) \d+$/i.test(e.epName) ? e.epName : '' };
-    case 'cinema':   return { tag: 'Au cinéma', what: e.intl ? 'Sortie (date internationale)' : 'Sortie en salles en France' };
-    case 'vod':      return { tag: 'VOD / streaming', what: 'Sortie numérique en France' };
-    case 'film':     return { tag: 'Film', what: 'Sortie annoncée' };
+    case 'cinema':   return { tag: 'Au cinéma', what: e.intl ? 'date internationale' : 'en France' };
+    case 'vod':      return { tag: 'Streaming / VOD', what: 'en France' };
+    case 'film':     return { tag: 'Film', what: 'sortie annoncée' };
     default:         return { tag: 'Suite', what: '' };
   }
 }
@@ -1812,14 +1812,15 @@ async function eventInfo(e) {
 
 // lignes de description (texte) communes à Google Agenda et au fichier .ics
 function eventLines(e, info) {
-  const { what } = agendaLabel(e);
+  const { tag, what } = agendaLabel(e);
+  const label = ['cinema', 'vod', 'film'].includes(e.kind) ? `${tag} ${what}` : [tag, what].filter(Boolean).join(' · ');
   const { d, trailer, subs } = info;
   const overview = (d?.overview || e.item.overview || '').trim();
   const vote = d?.vote_average || e.item.vote;
   const where = e.kind === 'cinema' ? 'Au cinéma' : subs.length ? subs.slice(0, 3).join(', ') : e.net;
   return {
     where,
-    head: [what, e.net].filter(Boolean).join(' · '),
+    head: [label, e.net].filter(Boolean).join(' · '),
     vote: vote ? `★ ${(+vote).toFixed(1)}/10 sur TMDB` : '',
     genres: (d?.genres || []).map((g) => g.name).join(', '),
     overview: overview.length > 700 ? overview.slice(0, 700).replace(/\s+\S*$/, '') + '…' : overview,
