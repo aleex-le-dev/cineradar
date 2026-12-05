@@ -1535,3 +1535,5 @@ main.slide-r { animation: slide-r .28s var(--ease); }
 }
 .mouse-only { display: none; }
 @media (hover: hover) and (pointer: fine) { .touch-only { display: none; } .mouse-only { display: block; } }
+.deck-count { color: var(--text); }
+.deck-end .btn.ghost { margin-top: 10px; }

@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 26;                    // affichée dans le menu du compte
+const APP_VERSION = 27;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -1125,8 +1125,8 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 const deck = { type: 'movie', queue: [], done: [], el: $('#deck'), stack: $('#deckStack') };
 const DECK_LABEL = { seen: 'Déjà vu', todo: 'À voir' };
 
-function openDeck() {
-  const type = state.type;
+function openDeck(type = state.type) {
+  if (state.view !== 'list' || state.type !== type) { state.view = 'list'; setType(type); }
   deck.type = type;
   deck.queue = state.lists[type].filter((i) => i.status === 'wait').sort(byRating).map((i) => i.id);
   deck.done = [];
@@ -1141,9 +1141,22 @@ function closeDeck() {
   if (deck.el.hidden) return;
   deck.el.hidden = true;
   document.body.classList.remove('locked');
-  const n = deck.done.filter((d) => d.status !== 'skip').length;
+  const n = deck.done.filter((d) => d.status !== 'skip').length + (deck.carried || 0);
+  deck.carried = 0;
   if (n) toast(`${n} titre${n > 1 ? 's' : ''} classé${n > 1 ? 's' : ''}`);
   render();
+}
+
+const otherType = (t) => t === 'tv' ? 'movie' : 'tv';
+const waitCount = (t) => state.lists[t].filter((i) => i.status === 'wait').length;
+const nextWait = () => waitCount(otherType(deck.type));
+
+// À l'ouverture du site (et au retour sur l'appli) : s'il reste des titres à classer, on y va directement
+function autoClassify() {
+  if (!deck.el.hidden || el.sheet.classList.contains('open') || document.querySelector('dialog[open]')
+    || !el.auth.hidden || !el.results.hidden) return;
+  const t = waitCount(state.type) ? state.type : waitCount(otherType(state.type)) ? otherType(state.type) : null;
+  if (t) openDeck(t);
 }
 
 const deckItem = (id) => state.lists[deck.type].find((i) => i.id === id);
@@ -1169,13 +1182,15 @@ function renderDeck() {
   // les titres retirés ou classés ailleurs entre-temps (autre appareil) sortent de la file
   deck.queue = deck.queue.filter((id) => deckItem(id)?.status === 'wait');
   const total = deck.queue.length + deck.done.length;
-  $('#deckCount').textContent = deck.queue.length ? `${deck.done.length + 1} / ${total}` : '';
+  $('#deckCount').textContent = deck.queue.length
+    ? `${deck.type === 'tv' ? 'Séries' : 'Films'} à classer · ${deck.done.length + 1} / ${total}` : '';
   $('#deckUndo').disabled = !deck.done.length;
   deck.el.querySelector('.deck-actions').hidden = !deck.queue.length;
   if (!deck.queue.length) {
     deck.stack.innerHTML = `<div class="deck-end"><span class="deck-check" aria-hidden="true">✓</span>
       <h3>Tout est classé</h3><p class="muted">Tes recommandations tiennent compte des titres « Déjà vu ».</p>
-      <button class="btn" data-deck-close>Terminer</button></div>`;
+      ${nextWait() ? `<button class="btn" data-deck-next>Continuer : ${nextWait()} ${deck.type === 'tv' ? 'film' : 'série'}${nextWait() > 1 ? 's' : ''} à classer</button>
+      <button class="btn ghost" data-deck-close>Plus tard</button>` : '<button class="btn" data-deck-close>Terminer</button>'}</div>`;
     return;
   }
   const [a, b] = deck.queue.map(deckItem);
@@ -1261,6 +1276,12 @@ deck.stack.addEventListener('pointercancel', endDrag);
 
 deck.el.addEventListener('click', (e) => {
   if (e.target.closest('[data-deck-close]')) return closeDeck();
+  if (e.target.closest('[data-deck-next]')) {
+    const n = deck.done.filter((d) => d.status !== 'skip').length;
+    openDeck(otherType(deck.type));
+    deck.carried = (deck.carried || 0) + n;
+    return;
+  }
   const b = e.target.closest('[data-deck]');
   if (b) return deckFling(b.dataset.deck);
   const open = e.target.closest('[data-deck-open]');
@@ -2123,7 +2144,7 @@ async function pullLists() {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { if (pushTimer) flushLists({ keepalive: true }); }
-  else pullLists();
+  else pullLists().then(autoClassify);
 });
 window.addEventListener('pagehide', () => { if (pushTimer) flushLists({ keepalive: true }); });
 window.addEventListener('focus', () => pullLists());
@@ -2230,6 +2251,7 @@ async function enter(user) {
   document.body.classList.remove('locked');
   renderUser();
   startApp();
+  if (state.key) autoClassify();
 }
 
 function renderUser() {
