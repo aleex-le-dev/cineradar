@@ -1,4 +1,5 @@
 // ---------- Config ----------
+const APP_VERSION = 13;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -1686,6 +1687,7 @@ function saveLists() {
 // Chaque envoi est fusionné titre par titre sur le serveur (la modification la plus récente gagne),
 // puis l'appareil reprend la liste fusionnée. Au retour sur l'onglet, la liste est relue.
 let editSeq = 0;      // compteur de modifications locales
+let syncedAt = 0;     // dernière synchronisation réussie avec le serveur
 let pushTimer = null; // envoi programmé
 let pushing = null;   // envoi en cours
 
@@ -1709,6 +1711,7 @@ async function flushLists({ keepalive = false } = {}) {
   pushing = (async () => {
     try {
       const res = await api('save', body, { keepalive: small });
+      syncedAt = Date.now();
       if (seq === editSeq && !pushTimer && res.lists) adoptLists(res.lists);
     } catch (e) {
       for (const t of ['movie', 'tv']) state.removed[t] = { ...removed[t], ...state.removed[t] };
@@ -1740,6 +1743,7 @@ async function pullLists() {
   const seq = editSeq;
   try {
     const lists = await api('lists');
+    syncedAt = Date.now();
     if (seq === editSeq && !pushTimer && !pushing && state.user) adoptLists(lists);
   } catch (e) {
     if (e.status === 401) showLogin('Ta session a expiré, reconnecte-toi.');
@@ -1752,6 +1756,26 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => { if (pushTimer) flushLists({ keepalive: true }); });
 window.addEventListener('focus', () => pullLists());
+// page restaurée depuis la mémoire du navigateur (retour arrière, onglet rouvert sur mobile)
+window.addEventListener('pageshow', (e) => { if (e.persisted) pullLists(); });
+
+// Menu du compte : version et dernière synchronisation
+function renderSyncInfo() {
+  const s = syncedAt ? Math.round((Date.now() - syncedAt) / 1000) : null;
+  const when = s === null ? 'pas encore synchronisé'
+    : s < 10 ? "synchronisé à l'instant"
+    : s < 60 ? `synchronisé il y a ${s} s`
+    : `synchronisé il y a ${Math.round(s / 60)} min`;
+  $('#syncInfo').textContent = `Version ${APP_VERSION} · ${when}`;
+}
+$('#syncBtn').addEventListener('click', async () => {
+  $('#syncBtn').disabled = true;
+  if (pushTimer || pushing) await flushLists();
+  await pullLists();
+  $('#syncBtn').disabled = false;
+  renderSyncInfo();
+  toast(syncedAt && Date.now() - syncedAt < 5000 ? 'Liste à jour' : 'Synchronisation impossible');
+});
 setInterval(() => { if (document.visibilityState === 'visible') pullLists(); }, 60000);
 
 function loadGoogle() {
@@ -1813,6 +1837,7 @@ async function enter(user) {
   state.user = user;
   state.lists = { movie: lists.movie || [], tv: lists.tv || [] };
   state.cal = new Set(lists.cal || []);
+  syncedAt = Date.now();
 
   // Première connexion : on reprend la liste créée sans compte sur cet appareil
   const local = store.get('lists', null);
@@ -1864,6 +1889,7 @@ async function logout() {
 el.userBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   el.userMenu.hidden = !el.userMenu.hidden;
+  if (!el.userMenu.hidden) { renderSyncInfo(); pullLists().then(renderSyncInfo); }
 });
 document.addEventListener('click', (e) => {
   if (!el.userMenu.hidden && !e.target.closest('#userMenu')) el.userMenu.hidden = true;

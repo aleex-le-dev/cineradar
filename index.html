@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -60,6 +60,8 @@
       <button id="userBtn" class="avatar" aria-label="Mon compte" hidden></button>
       <div id="userMenu" class="user-menu" hidden>
         <div class="who"></div>
+        <p id="syncInfo" class="sync-info"></p>
+        <button id="syncBtn" class="text-btn sync-btn">Synchroniser maintenant</button>
         <button id="logoutBtn" class="btn ghost">Se déconnecter</button>
         <div class="menu-links">
           <button id="exportBtn" class="text-btn">Télécharger mes données</button>
@@ -252,6 +254,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

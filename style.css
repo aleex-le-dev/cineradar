@@ -1193,3 +1193,8 @@ button, a, label, .card { touch-action: manipulation; }
 .sort-switch button.on { background: var(--text); color: #0a0a0c; }
 .reco-zone.split .sort-switch { font-size: 12px; }
 .reco-zone.split .sort-switch button { padding: 4px 9px; }
+
+/* ---------- Menu du compte : synchronisation ---------- */
+.sync-info { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.sync-btn { margin-top: 8px; width: 100%; }
+.sync-btn:disabled { opacity: .5; }
