@@ -1052,3 +1052,81 @@ button, a, label, .card { touch-action: manipulation; }
 
 /* le bouton « Fiche » remonte au-dessus de l'interrupteur */
 .rail .fiche, .mini-grid .fiche { bottom: 36px; }
+
+/* ---------- Onglets : 3 boutons (Films, Séries, Agenda) ---------- */
+@media (max-width: 420px) {
+  .tab { padding: 11px 14px; gap: 6px; font-size: 13px; }
+}
+
+/* ---------- Agenda ---------- */
+.agenda { animation: fade .3s var(--ease) both; }
+.agenda .pick-hint { margin: -6px 0 12px; }
+.ag-month {
+  margin: 22px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ag-month:first-child { margin-top: 4px; }
+.ag-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 8px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: background .2s, transform .15s;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 92px;
+}
+.ag-row:hover { background: var(--surface-2); }
+.ag-row:active { transform: scale(.99); }
+.ag-row.soon { border-color: #ff4d5a55; background: linear-gradient(90deg, #ff4d5a14, var(--surface) 60%); }
+.ag-date { width: 40px; flex-shrink: 0; text-align: center; line-height: 1.1; }
+.ag-date b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
+.ag-date span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.ag-row.soon .ag-date b { color: var(--accent); }
+.ag-thumb { width: 46px; height: 69px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
+.ag-meta { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.ag-title { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-what { font-size: 13px; color: #d4d4dc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-tag {
+  display: inline-block;
+  margin-right: 7px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 1px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.ag-tag.season, .ag-tag.premiere { background: var(--accent); color: #fff; }
+.ag-tag.cinema, .ag-tag.vod, .ag-tag.film { background: #ffc94d22; color: var(--gold); }
+.ag-waiting { margin-top: 22px; }
+.ag-waiting summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  list-style-position: inside;
+}
+.ag-waiting summary span { opacity: .6; font-weight: 500; }
+.ag-waiting p { margin: 8px 0 10px; }
+.ag-names { display: flex; flex-wrap: wrap; gap: 6px; }
+.ag-names .chip { padding: 6px 11px; font-size: 12px; }
+.ag-credit { margin-top: 18px; font-size: 11px; text-align: center; }
+.skel-row { cursor: default; }
+.ag-line { height: 12px; border-radius: 6px; width: 70%; }
+.ag-line.short { width: 40%; }
+@media (min-width: 860px) {
+  #agendaBody { display: block; max-width: 760px; }
+}

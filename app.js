@@ -47,6 +47,8 @@ const state = {
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
   filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
+  view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
+  agendaFilter: 'all',            // all / season / episode / movie
 };
 
 // ---------- DOM ----------
@@ -60,6 +62,7 @@ const el = {
   impGo: $('#impGo'), impBar: $('#impBar'), impStatus: $('#impStatus'), impResult: $('#impResult'),
   auth: $('#auth'), gBtn: $('#gBtn'), authError: $('#authError'),
   userBtn: $('#userBtn'), userMenu: $('#userMenu'),
+  agenda: $('#agenda'), agendaBody: $('#agendaBody'), agendaFilter: $('#agendaFilter'),
 };
 
 // ---------- Utils ----------
@@ -303,14 +306,36 @@ function computeReco() {
       else map.set(r.id, { ...r, hits: 1 });
     }
   }
-  return [...map.values()].filter((r) => r.votes >= MIN_VOTES).sort(byRating);
+  const taste = tasteProfile(list);
+  return [...map.values()].filter((r) => r.votes >= MIN_VOTES && fitsTaste(r, taste)).sort(byRating);
+}
+
+// ---------- Goûts : les recommandations restent dans le domaine de Ma liste ----------
+// Genres « de format » (animation, jeunesse, téléréalité, documentaire…) : proposés seulement
+// s'ils représentent au moins 10 % de la liste. Ex. : pas de dessins animés si on n'en regarde pas.
+const FORMAT_GENRES = [16, 10762, 10764, 10767, 10763, 99, 10766];
+function tasteProfile(list) {
+  const known = list.filter((i) => i.genres?.length);
+  const counts = new Map();
+  for (const i of known) for (const g of i.genres) counts.set(g, (counts.get(g) || 0) + 1);
+  return { n: known.length, counts };
+}
+function fitsTaste(r, taste) {
+  if (!taste.n || !r.genres?.length) return true; // genres inconnus : pas de filtre
+  const min = Math.max(1, taste.n * 0.1);
+  if (FORMAT_GENRES.some((g) => r.genres.includes(g) && (taste.counts.get(g) || 0) < min)) return false;
+  return r.genres.some((g) => taste.counts.has(g)); // au moins un genre en commun avec la liste
 }
 
 // Équivalents d'un seul titre de la liste (colonne de droite quand un titre est sélectionné)
 function recoFor(id) {
   const mine = new Set(state.lists[state.type].map((i) => i.id));
+  const item = state.lists[state.type].find((i) => i.id === id);
+  // même format que le titre choisi : pas de dessin animé pour une série en prises de vues réelles
+  const own = item?.genres?.length ? item.genres : null;
   return (state.reco[k(id)]?.items || [])
-    .filter((r) => !mine.has(r.id) && r.votes >= MIN_VOTES)
+    .filter((r) => !mine.has(r.id) && r.votes >= MIN_VOTES
+      && !(own && FORMAT_GENRES.some((g) => r.genres?.includes(g) && !own.includes(g))))
     .sort(byRating);
 }
 
@@ -407,8 +432,12 @@ function render() {
 
 function renderNow() {
   const { type } = state;
-  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.type === type));
+  const agendaOn = state.view === 'agenda';
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active',
+    agendaOn ? b.dataset.view === 'agenda' : b.dataset.type === type));
   el.q.placeholder = LABEL[type].search;
+  applyView();
+  if (agendaOn) return renderAgenda();
 
   // Ma liste
   const fullList = [...state.lists[type]].sort(byRating);
@@ -561,8 +590,15 @@ const runSearch = debounce(async () => {
 
 function showSearch(on) {
   el.results.hidden = !on;
-  el.home.hidden = on;
+  applyView();
   el.clearQ.hidden = !el.q.value;
+}
+
+// Affiche la vue active (Ma liste ou Agenda), masquée pendant une recherche
+function applyView() {
+  const searching = !el.results.hidden;
+  el.home.hidden = searching || state.view === 'agenda';
+  el.agenda.hidden = searching || state.view !== 'agenda';
 }
 
 function closeSearch() {
@@ -794,8 +830,8 @@ el.sheet.addEventListener('click', (e) => {
     const type = t.dataset.type || state.type;
     toggle(state.index.get(k(+t.dataset.toggle, type)), type);
     closeSheet();
-    if (!el.results.hidden) closeSearch();
-    setType(type); // un ajout de série depuis l'onglet Films bascule sur Séries
+    if (!el.results.hidden) { closeSearch(); state.view = 'list'; render(); }
+    if (state.view === 'list') setType(type); // un ajout de série depuis l'onglet Films bascule sur Séries
   }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
@@ -803,6 +839,11 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet
 // ---------- Clics (délégation) ----------
 document.querySelector('main').addEventListener('click', (e) => {
   if (e.target.closest('[data-import]')) return openImport();
+
+  // Agenda : filtre et export calendrier
+  const agf = e.target.closest('[data-agf]');
+  if (agf) { state.agendaFilter = agf.dataset.agf; return render(); }
+  if (e.target.closest('[data-ics]')) return exportICS();
 
   const chip = e.target.closest('[data-genre]');
   if (chip) {
@@ -834,6 +875,8 @@ document.querySelector('main').addEventListener('click', (e) => {
     add(state.index.get(k(+ad.dataset.add, type)), type);
     if (!el.results.hidden) {
       closeSearch();
+      state.view = 'list';
+      render();
       setType(type);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -870,14 +913,227 @@ function selectItem(id) {
 $('#recoReset').addEventListener('click', () => selectItem(null));
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
-  if (state.type === b.dataset.type) return window.scrollTo({ top: 0, behavior: 'smooth' });
-  state.type = b.dataset.type;
-  state.recoLimit = RECO_PAGE;
-  store.set('type', state.type);
+  const view = b.dataset.view || 'list';
+  const same = view === 'agenda' ? state.view === 'agenda' : state.view === 'list' && state.type === b.dataset.type;
+  if (same && el.results.hidden) return window.scrollTo({ top: 0, behavior: 'smooth' });
+  state.view = view;
+  if (view === 'list') {
+    state.type = b.dataset.type;
+    state.recoLimit = RECO_PAGE;
+    store.set('type', state.type);
+  }
   closeSearch();
   render();
   window.scrollTo({ top: 0 });
 }));
+
+// ---------- Agenda : prochaines saisons, épisodes et sorties des titres de Ma liste ----------
+// Source : TMDB (prochain épisode diffusé, saisons annoncées, dates de sortie en France).
+const AGENDA_TTL = 12 * 3600 * 1000;             // séries en cours / films à venir : 12 h
+const AGENDA_TTL_DONE = 7 * 24 * 3600 * 1000;    // séries terminées, films déjà sortis : 7 jours
+const agendaCache = store.get('agenda', {});    // "tv:123" -> { t, e: évènement | null, done }
+const saveAgendaSoon = debounce(() => store.set('agenda', agendaCache), 2000);
+const agendaPending = new Set();
+const agendaFailed = new Set();                 // échecs : pas de nouvel essai avant le prochain chargement de la page
+
+const parseDay = (s) => {
+  const [y, m, d] = String(s || '').slice(0, 10).split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d) : null;
+};
+const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const isUpcoming = (s) => { const d = parseDay(s); return !!d && d >= today0(); };
+
+// Prochain évènement d'une série : nouvelle saison, épisode de la saison en cours, ou saison annoncée sans date
+function tvEvent(d) {
+  const net = d.networks?.[0]?.name || '';
+  const seasons = (d.seasons || []).filter((s) => s.season_number > 0);
+  const n = d.next_episode_to_air;
+  if (n?.air_date && isUpcoming(n.air_date)) {
+    const s = seasons.find((x) => x.season_number === n.season_number);
+    const kind = n.episode_number === 1 ? (n.season_number === 1 ? 'premiere' : 'season') : 'episode';
+    return { kind, date: n.air_date, season: n.season_number, ep: n.episode_number, eps: s?.episode_count || 0, epName: n.name || '', net };
+  }
+  const last = d.last_episode_to_air?.season_number || 0;
+  const next = seasons.filter((s) => s.season_number > last).sort((a, b) => a.season_number - b.season_number)[0];
+  if (next) {
+    if (isUpcoming(next.air_date)) return { kind: 'season', date: next.air_date.slice(0, 10), season: next.season_number, ep: 1, eps: next.episode_count || 0, net };
+    if (!next.air_date) return { kind: 'season', date: null, season: next.season_number, eps: next.episode_count || 0, net };
+  }
+  if (['Returning Series', 'In Production', 'Planned'].includes(d.status)) return { kind: 'waiting', date: null, season: last + 1, net };
+  return null;
+}
+
+// Prochaine sortie d'un film en France : cinéma, sinon VOD / streaming
+function movieEvent(d) {
+  const fr = d.release_dates?.results?.find((r) => r.iso_3166_1 === 'FR')?.release_dates || [];
+  const next = fr
+    .filter((r) => [2, 3, 4].includes(r.type) && isUpcoming(r.release_date))
+    .map((r) => ({ date: r.release_date.slice(0, 10), kind: r.type === 4 ? 'vod' : 'cinema' }))
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (next) return next;
+  if (!fr.length && isUpcoming(d.release_date)) return { kind: 'cinema', date: d.release_date, intl: true };
+  if (!d.release_date && !['Released', 'Canceled'].includes(d.status)) return { kind: 'film', date: null };
+  return null;
+}
+
+function agendaFetch(type, item) {
+  const key = k(item.id, type);
+  const c = agendaCache[key];
+  // relu si périmé, ou si la date connue est passée (la suite est peut-être annoncée)
+  const fresh = c && Date.now() - c.t < (c.done ? AGENDA_TTL_DONE : AGENDA_TTL) && (!c.e?.date || isUpcoming(c.e.date));
+  if (fresh || agendaPending.has(key) || agendaFailed.has(key)) return;
+  agendaPending.add(key);
+  tmdb(`/${type}/${item.id}`, type === 'movie' ? { append_to_response: 'release_dates' } : {})
+    .then((d) => {
+      const e = type === 'tv' ? tvEvent(d) : movieEvent(d);
+      const done = type === 'tv' ? ['Ended', 'Canceled'].includes(d.status) : !e;
+      agendaCache[key] = { t: Date.now(), e, done };
+      saveAgendaSoon();
+    })
+    .catch(() => agendaFailed.add(key))
+    .finally(() => { agendaPending.delete(key); if (state.view === 'agenda') render(); });
+}
+
+function agendaEvents() {
+  const out = [];
+  const minYear = new Date().getFullYear() - 1; // films plus anciens : déjà sortis partout
+  for (const type of ['tv', 'movie']) {
+    for (const item of state.lists[type]) {
+      if (type === 'movie' && item.year && +item.year < minYear) continue;
+      agendaFetch(type, item);
+      const e = agendaCache[k(item.id, type)]?.e;
+      if (e && (!e.date || isUpcoming(e.date))) out.push({ ...e, item, type });
+    }
+  }
+  return out;
+}
+
+function agendaLabel(e) {
+  switch (e.kind) {
+    case 'premiere': return { tag: 'Nouvelle série', what: e.eps ? `Saison 1 · ${e.eps} épisodes` : 'Premier épisode' };
+    case 'season':   return { tag: `Saison ${e.season}`, what: `Nouvelle saison${e.eps > 1 ? ` · ${e.eps} épisodes` : ''}` };
+    case 'episode':  return { tag: 'Épisode', what: `S${e.season} · É${e.ep}${e.epName && !/^(Épisode|Episode) \d+$/i.test(e.epName) ? ` · ${e.epName}` : ''}` };
+    case 'cinema':   return { tag: 'Au cinéma', what: e.intl ? 'Sortie (date internationale)' : 'Sortie en salles en France' };
+    case 'vod':      return { tag: 'VOD / streaming', what: 'Sortie numérique en France' };
+    case 'film':     return { tag: 'Film', what: 'Sortie annoncée' };
+    default:         return { tag: 'Suite', what: '' };
+  }
+}
+
+function relDay(date) {
+  const days = Math.round((parseDay(date) - today0()) / 86400000);
+  if (days === 0) return "aujourd'hui";
+  if (days === 1) return 'demain';
+  return days <= 60 ? `dans ${days} jours` : '';
+}
+
+const DAY_FMT = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' });
+const MONTH_FMT = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
+
+function agendaRow(e) {
+  state.index.set(k(e.item.id, e.type), e.item);
+  const { tag, what } = agendaLabel(e);
+  const d = parseDay(e.date);
+  const soon = d && (d - today0()) / 86400000 <= 7;
+  const p = e.item.poster;
+  return `
+    <div class="ag-row ${soon ? 'soon' : ''}" data-open="${e.item.id}" data-type="${e.type}" role="button" tabindex="0">
+      <div class="ag-date">${d ? `<b>${d.getDate()}</b><span>${DAY_FMT.format(d).replace('.', '')}</span>` : '<b>?</b>'}</div>
+      ${p ? `<img class="ag-thumb" src="${IMG}w92${p}" srcset="${IMG}w92${p} 1x, ${IMG}w154${p} 2x" width="46" height="69" alt="" loading="lazy" decoding="async">` : '<div class="ag-thumb"></div>'}
+      <div class="ag-meta">
+        <div class="ag-title">${esc(e.item.title)}</div>
+        <div class="ag-what"><span class="ag-tag ${e.kind}">${esc(tag)}</span>${esc(what)}</div>
+        <div class="ag-sub">${[e.type === 'tv' ? 'Série' : 'Film', e.net, e.date ? relDay(e.date) : 'date à confirmer'].filter(Boolean).map(esc).join(' · ')}</div>
+      </div>
+    </div>`;
+}
+
+const AG_FILTERS = [
+  ['all', 'Tout', () => true],
+  ['season', 'Nouvelles saisons', (e) => e.kind === 'season' || e.kind === 'premiere'],
+  ['episode', 'Épisodes', (e) => e.kind === 'episode'],
+  ['movie', 'Films', (e) => e.type === 'movie'],
+];
+
+let agendaShown = []; // évènements datés affichés (pour l'export calendrier)
+function renderAgenda() {
+  const events = agendaEvents();
+  const loading = agendaPending.size > 0;
+  const shownAll = events.filter((e) => e.kind !== 'waiting');
+  const [, , match] = AG_FILTERS.find(([v]) => v === state.agendaFilter) || AG_FILTERS[0];
+  setHTML(el.agendaFilter, shownAll.length ? AG_FILTERS.map(([v, label, fn]) => {
+    const n = shownAll.filter(fn).length;
+    return v !== 'all' && !n ? '' : `<button class="chip ${state.agendaFilter === v ? 'on' : ''}" data-agf="${v}">${label} <span>${n}</span></button>`;
+  }).join('') : '');
+
+  const byDate = (a, b) => a.date.localeCompare(b.date) || a.item.title.localeCompare(b.item.title, 'fr');
+  const dated = shownAll.filter((e) => e.date && match(e)).sort(byDate);
+  const undated = shownAll.filter((e) => !e.date && match(e)).sort((a, b) => a.item.title.localeCompare(b.item.title, 'fr'));
+  const waiting = state.agendaFilter === 'all' || state.agendaFilter === 'season'
+    ? events.filter((e) => e.kind === 'waiting').sort((a, b) => a.item.title.localeCompare(b.item.title, 'fr'))
+    : [];
+  agendaShown = dated;
+  $('#icsBtn').hidden = !dated.length;
+
+  let html = '';
+  let month = '';
+  for (const e of dated) {
+    const m = MONTH_FMT.format(parseDay(e.date));
+    if (m !== month) { html += `<h3 class="ag-month">${m[0].toUpperCase() + m.slice(1)}</h3>`; month = m; }
+    html += agendaRow(e);
+  }
+  if (undated.length) html += '<h3 class="ag-month">Date à confirmer</h3>' + undated.map(agendaRow).join('');
+  if (waiting.length) {
+    for (const e of waiting) state.index.set(k(e.item.id, e.type), e.item);
+    html += `<details class="ag-waiting"><summary>En attente d'annonce <span>${waiting.length}</span></summary>
+      <p class="muted">Séries toujours en cours, sans nouvelle saison annoncée pour l'instant.</p>
+      <div class="ag-names">${waiting.map((e) => `<button class="chip" data-open="${e.item.id}" data-type="tv">${esc(e.item.title)}</button>`).join('')}</div>
+    </details>`;
+  }
+  if (loading) html += '<p class="checking muted">Recherche des prochaines dates…</p>';
+
+  if (!dated.length && !undated.length) {
+    const empty = !state.lists.tv.length && !state.lists.movie.length
+      ? 'Ajoute des séries et des films à ta liste : leurs prochaines saisons et sorties apparaîtront ici.'
+      : loading ? '' : state.agendaFilter !== 'all' ? 'Rien de prévu dans cette catégorie.'
+      : 'Aucune nouvelle saison ni sortie annoncée pour les titres de ta liste.';
+    if (loading && !waiting.length) html = Array.from({ length: 5 }, () => '<div class="ag-row skel-row"><div class="ag-thumb skel"></div><div class="ag-meta"><div class="skel ag-line"></div><div class="skel ag-line short"></div></div></div>').join('') + html;
+    else if (empty) html = `<div class="empty">${empty}</div>` + html;
+  }
+  html += '<p class="ag-credit muted">Dates fournies par TMDB, susceptibles de changer.</p>';
+  setHTML(el.agendaBody, html);
+}
+
+// Export .ics : ajoute les dates à l'agenda du téléphone (Google Agenda, Apple Calendrier…)
+function exportICS() {
+  if (!agendaShown.length) return;
+  const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/[;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+  const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CineRadar//Agenda//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:CinéRadar'];
+  for (const e of agendaShown) {
+    const d = parseDay(e.date);
+    const end = new Date(d); end.setDate(end.getDate() + 1);
+    const { tag, what } = agendaLabel(e);
+    lines.push('BEGIN:VEVENT',
+      `UID:${e.type}-${e.item.id}-${ymd(d)}-${e.kind}@pandou.salutalex.fr`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${ymd(d)}`,
+      `DTEND;VALUE=DATE:${ymd(end)}`,
+      `SUMMARY:${icsEsc(`${e.item.title} · ${tag}`)}`,
+      `DESCRIPTION:${icsEsc([what, e.net].filter(Boolean).join(' · '))}`,
+      'TRANSP:TRANSPARENT',
+      'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-agenda.ics' });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast(`${agendaShown.length} date${agendaShown.length > 1 ? 's' : ''} exportée${agendaShown.length > 1 ? 's' : ''}`);
+}
 
 // ---------- Import Netflix ----------
 // Fichiers acceptés :
@@ -1318,6 +1574,19 @@ function startApp() {
   // charge les recos manquantes : catégorie active d'abord
   const other = state.type === 'movie' ? 'tv' : 'movie';
   for (const t of [state.type, other]) for (const i of state.lists[t]) fetchReco(t, i.id);
+  backfillGenres();
+}
+
+// Titres de la liste enregistrés sans genres (anciens ajouts) : on les complète une fois,
+// car le profil de goûts des recommandations en dépend
+async function backfillGenres() {
+  const missing = ['movie', 'tv'].flatMap((t) => state.lists[t].filter((i) => !i.genres?.length).map((i) => [t, i]));
+  if (!missing.length) return;
+  await Promise.all(missing.map(([t, i]) => tmdb(`/${t}/${i.id}`)
+    .then((d) => { i.genres = (d.genres || []).map((g) => g.id); })
+    .catch(() => {})));
+  saveLists();
+  render();
 }
 
 // Connexion Google obligatoire : rien n'est affiché tant qu'on n'est pas connecté
