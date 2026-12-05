@@ -234,6 +234,37 @@ function checkAvailability(items, type = state.type) {
   }
 }
 
+// « Histoire vraie » : TMDB n'a pas ce genre, on lit les mots-clés de chaque titre
+// (based on true story, biography, true crime…), mémorisés sur l'appareil 30 jours
+const TRUE_STORY = 'vraie';
+const TRUE_RE = /true story|true events|real events|real life|biograph|true crime|based on real person|historical figure|memoir|docudrama/i;
+const KW_TTL = 30 * 24 * 3600 * 1000;
+const kw = store.get('kw', {});              // "movie:123" -> [histoire vraie ?, date]
+const kwPending = new Set();
+const saveKwSoon = debounce(() => store.set('kw', kw), 2000);
+
+function trueStory(r, type = state.type) {
+  const a = kw[k(r.id, type)];
+  return a && Date.now() - a[1] < KW_TTL ? a[0] : undefined;
+}
+
+function checkTrueStory(items, type = state.type) {
+  for (const r of items) {
+    const key = k(r.id, type);
+    if (kwPending.has(key)) continue;
+    kwPending.add(key);
+    tmdb(`/${type}/${r.id}/keywords`)
+      .then((d) => {
+        const words = d.keywords || d.results || []; // films : keywords, séries : results
+        kw[key] = [words.some((w) => TRUE_RE.test(w.name)), Date.now()];
+        saveKwSoon();
+      })
+      // en cas d'erreur : considéré « non » pendant 10 min (évite de relancer en boucle)
+      .catch(() => { kw[key] = [false, Date.now() - KW_TTL + 10 * 60 * 1000]; })
+      .finally(() => { kwPending.delete(key); render(); });
+  }
+}
+
 function computeReco() {
   const list = state.lists[state.type];
   const mine = new Set(list.map((i) => i.id));
@@ -364,29 +395,47 @@ function renderNow() {
   $('#fFr').checked = f.frOnly;
   const base = raw.filter((r) => !(f.noAnime && isAnime(r)));
 
-  // « En français uniquement » : on vérifie la disponibilité en France des mieux notés d'abord, page par page
-  let unchecked = false, checking = false;
-  if (f.frOnly) {
-    const g = state.genre[type];
-    const pool = g ? base.filter((r) => r.genres?.includes(g)) : base;
-    const todo = pool.slice(0, state.recoLimit + 30).filter((r) => availability(r) === undefined);
-    unchecked = pool.some((r) => availability(r) === undefined);
-    if (todo.length) { checking = true; checkAvailability(todo); }
+  // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
+  //  - « En français uniquement » : disponibilité en France
+  //  - catégorie « Histoire vraie » : mots-clés TMDB du titre
+  const g = state.genre[type];
+  const isTrue = g === TRUE_STORY;
+  const pool = g && !isTrue ? base.filter((r) => r.genres?.includes(g)) : base;
+  const status = (r) => {
+    const a = f.frOnly ? availability(r) : true;
+    const t = isTrue ? trueStory(r) : true;
+    if (a === false || t === false) return false;
+    return a === undefined || t === undefined ? undefined : true;
+  };
+  let unchecked = false, checking = false, checkingWhat = '';
+  if (f.frOnly || isTrue) {
+    const win = pool.slice(0, isTrue ? state.recoLimit * 2 + 40 : state.recoLimit + 30);
+    const needFr = f.frOnly ? win.filter((r) => availability(r) === undefined) : [];
+    const needKw = isTrue ? win.filter((r) => trueStory(r) === undefined && (!f.frOnly || availability(r) !== false)) : [];
+    if (needFr.length) checkAvailability(needFr);
+    if (needKw.length) checkTrueStory(needKw);
+    checking = needFr.length + needKw.length > 0;
+    checkingWhat = needKw.length ? 'Recherche des histoires vraies…' : 'Vérification de la disponibilité en France…';
+    unchecked = pool.some((r) => status(r) === undefined);
   }
   const all = f.frOnly ? base.filter((r) => availability(r) === true) : base;
 
   const counts = new Map();
-  for (const r of all) for (const g of r.genres || []) if (state.genreNames[g]) counts.set(g, (counts.get(g) || 0) + 1);
-  if (state.genre[type] && !counts.has(state.genre[type])) state.genre[type] = null;
+  for (const r of all) for (const id of r.genres || []) if (state.genreNames[id]) counts.set(id, (counts.get(id) || 0) + 1);
+  if (g && !isTrue && !counts.has(g)) state.genre[type] = null;
   const current = state.genre[type];
-  el.genres.hidden = counts.size < 2;
+  const trueCount = all.filter((r) => trueStory(r) === true).length;
+  el.genres.hidden = !all.length;
   setHTML(el.genres, `<button class="chip ${current ? '' : 'on'}" data-genre="">Tout <span>${all.length}</span></button>`
-    + [...counts].sort((a, b) => b[1] - a[1]).map(([g, n]) =>
-      `<button class="chip ${current === g ? 'on' : ''}" data-genre="${g}">${esc(state.genreNames[g])} <span>${n}</span></button>`).join(''));
-  const reco = current ? all.filter((r) => r.genres?.includes(current)) : all;
+    + `<button class="chip ${isTrue ? 'on' : ''}" data-genre="${TRUE_STORY}">Histoire vraie${trueCount ? ` <span>${trueCount}</span>` : ''}</button>`
+    + [...counts].sort((a, b) => b[1] - a[1]).map(([id, n]) =>
+      `<button class="chip ${current === id ? 'on' : ''}" data-genre="${id}">${esc(state.genreNames[id])} <span>${n}</span></button>`).join(''));
+  const reco = isTrue
+    ? all.filter((r) => trueStory(r) === true)
+    : current ? all.filter((r) => r.genres?.includes(current)) : all;
 
   const loading = sel ? state.pending.has(k(sel.id)) : [...state.pending].some((p) => p.startsWith(type + ':'));
-  const checkingNote = checking ? '<p class="checking muted">Vérification de la disponibilité en France…</p>' : '';
+  const checkingNote = checking ? `<p class="checking muted">${checkingWhat}</p>` : '';
   if (reco.length) {
     const shown = reco.slice(0, state.recoLimit);
     const more = reco.length - shown.length;
@@ -650,7 +699,8 @@ document.querySelector('main').addEventListener('click', (e) => {
 
   const chip = e.target.closest('[data-genre]');
   if (chip) {
-    state.genre[state.type] = chip.dataset.genre ? +chip.dataset.genre : null;
+    const v = chip.dataset.genre;
+    state.genre[state.type] = v === TRUE_STORY ? v : v ? +v : null;
     state.recoLimit = RECO_PAGE;
     return render();
   }
