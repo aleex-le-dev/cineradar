@@ -960,46 +960,49 @@ button, a, label, .card { touch-action: manipulation; }
 }
 .yt:hover .yt-play, .yt:active .yt-play { transform: scale(1.08); }
 
-/* ---------- Ma liste : à voir / déjà vu, icône Netflix ---------- */
+/* ---------- Ma liste : interrupteur « Vu | À voir », icône Netflix ---------- */
 .list-filter { margin-bottom: 6px; }
-.status-bar {
+.status-toggle {
   position: absolute;
+  left: 5px;
   right: 5px;
   bottom: 5px;
   display: flex;
-  gap: 4px;
+  padding: 2px;
+  border-radius: 999px;
+  background: #000000d0;
+  border: 1px solid #ffffff22;
 }
 .st {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
+  flex: 1;
+  height: 22px;
+  border-radius: 999px;
   display: grid;
   place-items: center;
-  color: #ffffffcc;
-  background: #000000c4;
-  border: 1px solid #ffffff26;
-  transition: background .15s, color .15s, transform .15s;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #ffffffb0;
+  transition: background .15s, color .15s;
 }
-.st:active { transform: scale(.88); }
-.st:hover { color: #fff; border-color: #ffffff60; }
-.st[data-status="todo"].on { background: var(--gold); border-color: var(--gold); color: #0a0a0c; }
-.st[data-status="seen"].on { background: #2ecc71; border-color: #2ecc71; color: #0a0a0c; }
+.st:hover { color: #fff; }
+.st.on { background: var(--text); color: #0a0a0c; }
 
-/* petite icône « importé de Netflix » */
+/* petite icône « importé de Netflix » (sous la note) */
 .src-nf {
   position: absolute;
-  left: 5px;
-  bottom: 6px;
-  width: 18px;
-  height: 24px;
+  left: 6px;
+  top: 30px;
+  width: 16px;
+  height: 21px;
   border-radius: 3px;
   display: grid;
   place-items: center;
-  font: 900 15px/1 "Arial Black", "Helvetica Neue", Arial, sans-serif;
+  font: 900 13px/1 "Arial Black", "Helvetica Neue", Arial, sans-serif;
   color: #e50914;
   background: #000000d0;
-  letter-spacing: -.02em;
 }
+.mini-grid .src-nf { top: 24px; left: 4px; }
 
-/* le bouton « Fiche » remonte au-dessus des boutons de classement */
-.rail .fiche, .mini-grid .fiche { bottom: 38px; }
+/* le bouton « Fiche » remonte au-dessus de l'interrupteur */
+.rail .fiche, .mini-grid .fiche { bottom: 36px; }

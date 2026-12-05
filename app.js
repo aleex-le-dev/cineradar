@@ -189,8 +189,8 @@ function add(item, type = state.type, { silent = false } = {}) {
 function setStatus(id, status, type = state.type) {
   const item = state.lists[type].find((i) => i.id === id);
   if (!item) return;
-  // un titre est toujours classé : re-toucher « À voir » le remet en « Déjà vu », et inversement
-  item.status = item.status === status ? (status === 'seen' ? 'todo' : 'seen') : status;
+  if (item.status === status) return; // interrupteur : le côté actif ne change rien
+  item.status = status;
   saveLists();
   render();
   toast(`« ${item.title} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}`);
@@ -375,10 +375,10 @@ function tile(item, mode, selected = false) {
   const act = mode === 'list'
     ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
       + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
-      // classement rapide : à voir / déjà vu
-      + `<span class="status-bar">
-          <span class="st ${st === 'todo' ? 'on' : ''}" data-status="todo" data-id="${item.id}" role="button" title="À voir" aria-label="À voir" aria-pressed="${st === 'todo'}">${ICON.clock}</span>
-          <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" title="Déjà vu" aria-label="Déjà vu" aria-pressed="${st === 'seen'}">${ICON.eye}</span>
+      // classement rapide : interrupteur texte « Vu | À voir »
+      + `<span class="status-toggle" role="group" aria-label="Classement">
+          <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" aria-pressed="${st === 'seen'}">Vu</span>
+          <span class="st ${st === 'todo' ? 'on' : ''}" data-status="todo" data-id="${item.id}" role="button" aria-pressed="${st === 'todo'}">À voir</span>
         </span>`
       + (item.src === 'netflix' ? '<span class="src-nf" title="Importé de Netflix" aria-label="Importé de Netflix">N</span>' : '')
     : `<span class="act" data-add="${item.id}" aria-label="Ajouter">${ICON.plus}</span>`;
@@ -433,7 +433,7 @@ function renderNow() {
   setHTML(el.myList, list.length
     ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
     : fullList.length
-      ? `<div class="empty">Aucun titre « ${lf === 'todo' ? 'À voir' : 'Déjà vu'} » pour l'instant.<br>Classe tes titres avec les boutons ${lf === 'todo' ? '🕒' : '👁'} sur les affiches.</div>`
+      ? `<div class="empty">Aucun titre « ${lf === 'todo' ? 'À voir' : 'Déjà vu'} » pour l'instant.<br>Classe tes titres avec l'interrupteur « Vu / À voir » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   $('#pickHint').hidden = !list.length || !!sel;
 
