@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 40;                    // affichée dans le menu du compte
+const APP_VERSION = 41;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -745,6 +745,7 @@ function openSheet(item, type = state.type) {
   if (!item) return;
   const on = inList(item.id, type);
   el.sheet.dataset.id = item.id;
+  el.sheet.dataset.type = type;
   el.sheetBody.innerHTML = `
     <div class="hero">${item.backdrop ? `<img src="${IMG}w780${item.backdrop}" srcset="${IMG}w300${item.backdrop} 300w, ${IMG}w780${item.backdrop} 780w, ${IMG}w1280${item.backdrop} 1280w" sizes="(min-width: 600px) 560px, 100vw" width="780" height="439" alt="" decoding="async" fetchpriority="high">` : ''}</div>
     <div class="sheet-body">
@@ -981,6 +982,7 @@ function closeSheet() {
   el.sheet.classList.remove('open');
   el.sheet.setAttribute('aria-hidden', 'true');
   delete el.sheet.dataset.id;
+  delete el.sheet.dataset.type;
   el.sheetBody.querySelectorAll('iframe').forEach((f) => f.remove()); // coupe la bande-annonce
 }
 
@@ -2353,6 +2355,7 @@ async function enter(user) {
   document.body.classList.remove('locked');
   renderUser();
   startApp();
+  restoreNav();
   if (state.key) autoClassify();
   setTimeout(offerInstall, 4000); // proposition d'installer l'appli, sans gêner l'arrivée
 }
@@ -2480,6 +2483,57 @@ async function boot() {
     await enter(await api('me'));
   } catch {
     showLogin();
+  }
+}
+
+// ---------- Actualiser la page : on reste au même endroit ----------
+// Mémoire de l'onglet (sessionStorage) : survit à une actualisation, pas à une nouvelle visite,
+// qui s'ouvre toujours sur « Pour toi ».
+const NAV_KEY = 'cineradar.nav';
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+function saveNav() {
+  try {
+    sessionStorage.setItem(NAV_KEY, JSON.stringify({
+      view: state.view, type: state.type, section: state.section, selected: state.selected,
+      listFilter: state.listFilter, genre: state.genre, agendaFilter: state.agendaFilter,
+      recoLimit: state.recoLimit, listGrid: state.listGrid, q: el.q.value, y: Math.round(scrollY),
+      sheet: el.sheet.classList.contains('open') && el.sheet.dataset.id
+        ? { type: el.sheet.dataset.type || state.type, item: state.index.get(k(+el.sheet.dataset.id, el.sheet.dataset.type || state.type)) || null }
+        : null,
+    }));
+  } catch { /* stockage indisponible : on repartira de l'accueil */ }
+}
+window.addEventListener('pagehide', saveNav);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNav(); });
+
+let savedNav = null;
+try { savedNav = JSON.parse(sessionStorage.getItem(NAV_KEY)); } catch { /* rien */ }
+if (savedNav) {
+  for (const key of ['view', 'type', 'section', 'selected', 'listFilter', 'genre', 'agendaFilter', 'recoLimit', 'listGrid']) {
+    if (savedNav[key] !== undefined && savedNav[key] !== null) state[key] = savedNav[key];
+  }
+}
+
+// après le chargement de la liste : recherche, fiche ouverte et position dans la page
+function restoreNav() {
+  const nav = savedNav;
+  savedNav = null;
+  if (!nav) return;
+  if (nav.q) { el.q.value = nav.q; showSearch(true); runSearch(); }
+  if (nav.sheet?.item) openSheet(nav.sheet.item, nav.sheet.type);
+  if (nav.y > 0) {
+    // la page se remplit petit à petit (affiches, recommandations) : on attend qu'elle soit assez haute
+    const until = Date.now() + 5000;
+    let stop = false;
+    const cancel = () => { stop = true; };
+    addEventListener('wheel', cancel, { once: true, passive: true });
+    addEventListener('touchstart', cancel, { once: true, passive: true });
+    (function tryScroll() {
+      if (stop) return;
+      const tall = document.documentElement.scrollHeight >= nav.y + innerHeight;
+      scrollTo({ top: nav.y });
+      if (!tall && Date.now() < until) setTimeout(tryScroll, 150);
+    })();
   }
 }
 
