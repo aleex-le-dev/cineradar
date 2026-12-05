@@ -200,7 +200,7 @@ a.brand { color: inherit; text-decoration: none; -webkit-tap-highlight-color: tr
   padding: 0 16px 4px;
   scroll-padding: 0 16px;
 }
-.rail::-webkit-scrollbar { display: none; }
+@media (max-width: 599px) { .rail::-webkit-scrollbar { display: none; } } /* mobile : pas de barre */
 .rail .tile {
   flex: 0 0 28vw;
   max-width: 150px;
@@ -1227,3 +1227,16 @@ dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }
 .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .confirm-actions .btn { height: 46px; font-size: 15px; margin-top: 0; }
 .btn.danger { background: var(--accent); color: #fff; }
+
+/* ---------- Barre de défilement sous Ma liste (tablette et ordinateur) ---------- */
+@media (min-width: 600px) {
+  .rail { padding-bottom: 16px; scrollbar-width: auto; } /* annule le « none » du mobile */
+  /* Firefox (Chrome et Safari utilisent le style ::-webkit-scrollbar ci-dessous) */
+  @supports (-moz-appearance: none) {
+    .rail { scrollbar-width: thin; scrollbar-color: #ffffff40 #ffffff10; }
+  }
+  .rail::-webkit-scrollbar { height: 8px; }
+  .rail::-webkit-scrollbar-track { background: #ffffff10; border-radius: 999px; margin: 0 16px; }
+  .rail::-webkit-scrollbar-thumb { background: #ffffff40; border-radius: 999px; }
+  .rail::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+}

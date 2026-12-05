@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 22;                    // affichée dans le menu du compte
+const APP_VERSION = 23;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
