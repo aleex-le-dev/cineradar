@@ -1130,3 +1130,15 @@ button, a, label, .card { touch-action: manipulation; }
 @media (min-width: 860px) {
   #agendaBody { display: block; max-width: 760px; }
 }
+.ag-add {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  transition: background .2s;
+}
+.ag-add:hover, .ag-add:active { background: var(--accent); }

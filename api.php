@@ -91,25 +91,60 @@ function cleanItem(mixed $i): ?array {
         'genres' => array_values(array_slice(array_filter(is_array($i['genres'] ?? null) ? $i['genres'] : [], 'is_int'), 0, 10)),
         'status' => in_array($i['status'] ?? null, ['seen', 'todo'], true) ? $i['status'] : null, // déjà vu / à voir
         'src' => ($i['src'] ?? null) === 'netflix' ? 'netflix' : null,                         // importé de Netflix
+        'u' => is_int($i['u'] ?? null) && $i['u'] > 0 ? $i['u'] : 0,                            // dernière modification (ms)
     ];
 }
 
-function saveLists(string $file, mixed $lists): array {
+const TOMBSTONE_DAYS = 180; // titres retirés : mémorisés pour que les autres appareils les retirent aussi
+
+// Fusion titre par titre entre le serveur et un appareil : la modification la plus récente gagne.
+// Un appareil resté ouvert avec une ancienne liste ne peut donc plus écraser les changements faits ailleurs.
+function saveLists(string $file, mixed $lists, mixed $removed): array {
     if (!is_array($lists)) fail('Liste invalide', 400);
-    $clean = [];
-    foreach (['movie', 'tv'] as $type) {
-        $items = is_array($lists[$type] ?? null) ? array_slice($lists[$type], 0, MAX_ITEMS) : [];
-        $seen = [];
-        $clean[$type] = [];
-        foreach ($items as $it) {
-            $c = cleanItem($it);
-            if ($c && !isset($seen[$c['id']])) { $seen[$c['id']] = true; $clean[$type][] = $c; }
+    $lock = fopen($file . '.lock', 'c');
+    if ($lock) flock($lock, LOCK_EX);
+    try {
+        $server = loadLists($file);
+        $minTs = (int) (microtime(true) * 1000) - TOMBSTONE_DAYS * 86400000;
+        $out = ['del' => []];
+        foreach (['movie', 'tv'] as $type) {
+            // titres retirés (serveur + appareil), en gardant la date la plus récente
+            $del = [];
+            foreach ([$server['del'][$type] ?? [], is_array($removed[$type] ?? null) ? $removed[$type] : []] as $src) {
+                foreach ($src as $id => $ts) {
+                    if (ctype_digit((string) $id) && is_int($ts) && $ts > $minTs) $del[(string) $id] = max($del[(string) $id] ?? 0, $ts);
+                }
+            }
+            $byId = [];
+            foreach ($server[$type] ?? [] as $it) if ($c = cleanItem($it)) $byId[$c['id']] = $c;
+            $items = is_array($lists[$type] ?? null) ? array_slice($lists[$type], 0, MAX_ITEMS) : [];
+            foreach ($items as $it) {
+                $c = cleanItem($it);
+                if (!$c) continue;
+                $s = $byId[$c['id']] ?? null;
+                if ($s === null) { $byId[$c['id']] = $c; continue; }
+                $win = $c['u'] > $s['u'] ? $c : $s;           // égalité : la version du serveur reste
+                $other = $win === $c ? $s : $c;
+                if (!$win['genres']) $win['genres'] = $other['genres'];
+                if (!$win['src']) $win['src'] = $other['src'];
+                $byId[$c['id']] = $win;
+            }
+            $out[$type] = [];
+            foreach ($byId as $id => $it) {
+                if (($del[(string) $id] ?? -1) >= $it['u']) continue; // retiré après sa dernière modification
+                unset($del[(string) $id]);                              // ré-ajouté depuis : la marque ne sert plus
+                $out[$type][] = $it;
+            }
+            $out[$type] = array_slice($out[$type], 0, MAX_ITEMS);
+            $out['del'][$type] = (object) $del;
         }
+        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        file_put_contents($tmp, GUARD . json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+        rename($tmp, $file); // écriture atomique
+        return ['movie' => $out['movie'], 'tv' => $out['tv']];
+    } finally {
+        if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
     }
-    $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-    file_put_contents($tmp, GUARD . json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
-    rename($tmp, $file); // écriture atomique
-    return $clean;
 }
 
 // RGPD : les comptes inactifs depuis 3 ans sont supprimés (vérifié de temps en temps)
@@ -118,7 +153,7 @@ function purgeInactive(): void {
     if (random_int(1, 50) !== 1 || !is_dir(DATA_DIR)) return;
     $limit = time() - INACTIVE_DAYS * 86400;
     foreach (glob(DATA_DIR . '/*.php') ?: [] as $f) {
-        if (basename($f) !== 'index.php' && filemtime($f) < $limit) @unlink($f);
+        if (basename($f) !== 'index.php' && filemtime($f) < $limit) { @unlink($f); @unlink($f . '.lock'); }
     }
 }
 
@@ -174,11 +209,13 @@ switch ("$method $action") {
         $file = dataFile($user, $SECRET);
         if (is_file($file)) @touch($file); // date de dernière activité (durée de conservation)
         purgeInactive();
-        out(loadLists($file));
+        $l = loadLists($file);
+        out(['movie' => $l['movie'] ?? [], 'tv' => $l['tv'] ?? []]);
 
     case 'POST save':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
-        out(['ok' => true, 'count' => array_map('count', saveLists(dataFile($user, $SECRET), $body['lists'] ?? null))]);
+        $merged = saveLists(dataFile($user, $SECRET), $body['lists'] ?? null, $body['removed'] ?? []);
+        out(['ok' => true, 'lists' => $merged]);
 
     // RGPD : droit d'accès / portabilité (toutes les données détenues sur le compte)
     case 'GET export':
@@ -188,7 +225,7 @@ switch ("$method $action") {
             'service' => 'CinéRadar — https://pandou.salutalex.fr',
             'exporte_le' => date('c'),
             'compte' => publicUser($user),
-            'listes' => loadLists(dataFile($user, $SECRET)),
+            'listes' => array_intersect_key(loadLists(dataFile($user, $SECRET)), ['movie' => 1, 'tv' => 1]),
         ]);
 
     // RGPD : droit à l'effacement (supprime la liste et ferme la session)
@@ -196,6 +233,7 @@ switch ("$method $action") {
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
         $file = dataFile($user, $SECRET);
         if (is_file($file) && !unlink($file)) fail('Suppression impossible', 500);
+        @unlink($file . '.lock');
         setAuthCookie('', time() - 3600);
         out(['ok' => true]);
 

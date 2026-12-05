@@ -49,6 +49,7 @@ const state = {
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
+  removed: { movie: {}, tv: {} }, // titres retirés pas encore envoyés au serveur : id -> date (ms)
 };
 
 // ---------- DOM ----------
@@ -180,7 +181,8 @@ const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupé
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
   // par défaut, tout titre ajouté est « Déjà vu » (le bouton 🕒 le passe en « À voir »)
-  state.lists[type].push({ ...item, status: item.status || 'seen' });
+  state.lists[type].push({ ...item, status: item.status || 'seen', u: Date.now() });
+  delete state.removed[type][item.id];
   saveLists();
   if (!silent) toast(`« ${item.title} » ajouté`);
   render();
@@ -194,6 +196,7 @@ function setStatus(id, status, type = state.type) {
   if (!item) return;
   if (item.status === status) return; // interrupteur : le côté actif ne change rien
   item.status = status;
+  item.u = Date.now(); // date de modification : la plus récente gagne entre les appareils
   saveLists();
   render();
   toast(`« ${item.title} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}`);
@@ -205,12 +208,14 @@ function markNetflix(type, id) {
   if (!item) return;
   item.src = 'netflix';
   item.status ||= 'seen';
+  item.u = Date.now();
   saveLists();
 }
 
 function remove(id, type = state.type) {
   const item = state.lists[type].find((i) => i.id === id);
   state.lists[type] = state.lists[type].filter((i) => i.id !== id);
+  if (item) state.removed[type][id] = Date.now(); // les autres appareils le retireront aussi
   saveLists();
   saveReco();
   if (item) toast(`« ${item.title} » retiré`);
@@ -649,7 +654,18 @@ function openSheet(item, type = state.type) {
       if (el.sheet.dataset.id !== String(item.id)) return;
       $('#sheetOverview').innerHTML = item.overview ? esc(item.overview) : '<span class="muted">Pas de résumé disponible.</span>';
       $('#sheetInfo').innerHTML = infoHTML(d, type);
-      $('#sheetTrailer').innerHTML = trailerHTML(d);
+      let best = pickTrailer(d.videos?.results);
+      $('#sheetTrailer').innerHTML = trailerHTML(best);
+      // pas de VF trouvée pour la série : on regarde dans ses dernières saisons
+      if (type === 'tv' && (!best || trailerLang(best) !== 'VF')) {
+        seasonTrailers(d).then((more) => {
+          const better = pickTrailer([...(best ? [best] : []), ...more]);
+          if (better && better !== best && el.sheet.dataset.id === String(item.id) && !$('#sheetTrailer .yt-frame')) {
+            best = better;
+            $('#sheetTrailer').innerHTML = trailerHTML(better);
+          }
+        });
+      }
       $('#sheetCast').innerHTML = castHTML(d);
     })
     .catch(() => {
@@ -674,7 +690,7 @@ function getDetails(type, id) {
   if (!detailsCache.has(key)) {
     detailsCache.set(key, tmdb(`/${type}/${id}`, {
       append_to_response: type === 'tv' ? 'credits,aggregate_credits,videos' : 'credits,videos',
-      include_video_language: 'fr,en,null', // bandes-annonces en français, sinon en anglais
+      include_video_language: 'fr,en,null', // bandes-annonces en VF, sinon VOSTFR, sinon VO
     }, { priority: true })
       .catch((e) => { detailsCache.delete(key); throw e; }));
   }
@@ -722,25 +738,45 @@ function infoHTML(d, type) {
 }
 
 // Bande-annonce YouTube : la meilleure vidéo (bande-annonce officielle en français d'abord)
-function pickTrailer(d) {
-  const vids = (d.videos?.results || []).filter((v) => v.site === 'YouTube' && /^[\w-]{6,20}$/.test(v.key));
-  const score = (v) =>
-    (v.type === 'Trailer' ? 100 : v.type === 'Teaser' ? 50 : v.type === 'Clip' ? 10 : 0)
-    + (v.iso_639_1 === 'fr' ? 40 : v.iso_639_1 === 'en' ? 10 : 0)
-    + (v.official ? 5 : 0);
-  return vids.filter((v) => score(v) >= 50).sort((a, b) => score(b) - score(a))[0] || null;
+// Langue d'une bande-annonce : VF (voix françaises) > VOSTFR (sous-titres) > VO
+const isVOST = (v) => /vost|sous[- ]?titr|subtitle/i.test(v.name || '');
+function trailerLang(v) {
+  if (v.iso_639_1 === 'fr') return isVOST(v) ? 'VOSTFR' : 'VF';
+  if (/\bVF\b|version fran/i.test(v.name || '')) return 'VF';
+  if (/vostfr/i.test(v.name || '')) return 'VOSTFR';
+  return 'VO';
+}
+
+// Meilleure bande-annonce : la langue passe avant tout (un teaser en VF plutôt qu'une bande-annonce en anglais)
+function pickTrailer(videos) {
+  const vids = (videos || []).filter((v) => v.site === 'YouTube' && /^[\w-]{6,20}$/.test(v.key)
+    && (v.type === 'Trailer' || v.type === 'Teaser'));
+  const score = (v) => ({ VF: 300, VOSTFR: 200, VO: 0 }[trailerLang(v)])
+    + (v.iso_639_1 === 'en' ? 10 : 0)
+    + (v.type === 'Trailer' ? 40 : 20)
+    + (v.official ? 5 : 0)
+    + (Date.parse(v.published_at) || 0) / 1e13; // à égalité : la plus récente
+  return vids.sort((a, b) => score(b) - score(a))[0] || null;
 }
 
 // Façade légère : l'image + ▶, le lecteur YouTube (lourd) ne se charge qu'au clic
-function trailerHTML(d) {
-  const v = pickTrailer(d);
+function trailerHTML(v) {
   if (!v) return '';
-  const lang = v.iso_639_1 === 'fr' ? 'VF' : v.iso_639_1 === 'en' ? 'VO' : '';
-  return `<h4>Bande-annonce${lang ? ` <span class="muted">${lang}</span>` : ''}</h4>
+  const lang = trailerLang(v);
+  return `<h4>Bande-annonce <span class="muted">${lang}</span></h4>
     <button class="yt" data-yt="${v.key}" aria-label="Lire la bande-annonce">
       <img src="https://i.ytimg.com/vi/${v.key}/hqdefault.jpg" width="480" height="360" alt="" loading="lazy" decoding="async">
       <span class="yt-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>
     </button>`;
+}
+
+// Séries : la bande-annonce VF est souvent rangée dans une saison plutôt que sur la série
+async function seasonTrailers(d) {
+  const seasons = (d.seasons || []).filter((s) => s.season_number > 0).slice(-2).reverse();
+  const lists = await Promise.all(seasons.map((s) =>
+    tmdb(`/tv/${d.id}/season/${s.season_number}/videos`, { include_video_language: 'fr,null' }, { priority: true })
+      .then((r) => r.results || []).catch(() => [])));
+  return lists.flat();
 }
 
 function castHTML(d) {
@@ -1043,33 +1079,102 @@ function agendaRow(e) {
       <div class="ag-meta">
         <div class="ag-title">${esc(e.item.title)}</div>
         <div class="ag-what"><span class="ag-tag ${e.kind}">${esc(tag)}</span>${esc(what)}</div>
-        <div class="ag-sub">${[e.type === 'tv' ? 'Série' : 'Film', e.net, e.date ? relDay(e.date) : 'date à confirmer'].filter(Boolean).map(esc).join(' · ')}</div>
+        <div class="ag-sub">${[e.type === 'tv' ? 'Série' : 'Film', e.foryou && e.item.vote ? `★ ${e.item.vote.toFixed(1)}` : '', e.net, e.date ? relDay(e.date) : 'date à confirmer'].filter(Boolean).map(esc).join(' · ')}</div>
       </div>
+      ${e.foryou ? `<span class="ag-add" data-add="${e.item.id}" data-type="${e.type}" role="button" aria-label="Ajouter à ma liste">${ICON.plus}</span>` : ''}
     </div>`;
 }
 
 const AG_FILTERS = [
-  ['all', 'Tout', () => true],
-  ['season', 'Nouvelles saisons', (e) => e.kind === 'season' || e.kind === 'premiere'],
-  ['episode', 'Épisodes', (e) => e.kind === 'episode'],
-  ['movie', 'Films', (e) => e.type === 'movie'],
+  ['all', 'Tout', (e) => !e.foryou],
+  ['season', 'Nouvelles saisons', (e) => !e.foryou && (e.kind === 'season' || e.kind === 'premiere')],
+  ['episode', 'Épisodes', (e) => !e.foryou && e.kind === 'episode'],
+  ['movie', 'Films', (e) => !e.foryou && e.type === 'movie'],
+  ['foryou', 'À venir pour toi', (e) => e.foryou],
 ];
+
+// ---------- « À venir pour toi » : sorties et nouvelles saisons hors de ma liste, dans mes genres ----------
+const UPCOMING_TTL = 12 * 3600 * 1000;
+let upcoming = store.get('upcoming', null); // { t, sig, movie: [items], tv: [items] }
+let upcomingLoading = false;
+
+// Genres les plus présents dans la liste (hors animation, jeunesse, téléréalité…)
+function topGenres(list, n = 3) {
+  return [...tasteProfile(list).counts].filter(([g]) => !FORMAT_GENRES.includes(g))
+    .sort((a, b) => b[1] - a[1]).slice(0, n).map(([g]) => g);
+}
+
+async function loadUpcoming() {
+  const sig = ['movie', 'tv'].map((t) => topGenres(state.lists[t]).join(',')).join('/');
+  if (upcomingLoading || (upcoming && upcoming.sig === sig && Date.now() - upcoming.t < UPCOMING_TTL)) return;
+  upcomingLoading = true;
+  try {
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const from = iso(new Date());
+    const to = iso(new Date(Date.now() + 150 * 86400000)); // 5 prochains mois
+    const res = { t: Date.now(), sig, movie: [], tv: [] };
+    for (const type of ['movie', 'tv']) {
+      const list = state.lists[type];
+      if (!list.length) continue;
+      const params = type === 'movie'
+        // films qui sortent au cinéma en France
+        ? { region: 'FR', with_release_type: '2|3', 'release_date.gte': from, 'release_date.lte': to, sort_by: 'popularity.desc', include_adult: false }
+        // séries connues (déjà notées) qui reviennent à l'antenne
+        : { 'air_date.gte': from, 'air_date.lte': to, sort_by: 'popularity.desc', 'vote_count.gte': 30, include_adult: false };
+      const g = topGenres(list);
+      if (g.length) params.with_genres = g.join('|');
+      const pages = await Promise.all([1, 2].map((page) =>
+        tmdb(`/discover/${type}`, { ...params, page }).catch(() => ({ results: [] }))));
+      const taste = tasteProfile(list);
+      const mine = new Set(list.map((i) => i.id));
+      const seen = new Set();
+      res[type] = pages.flatMap((p) => p.results).map(norm)
+        .filter((r) => r.poster && !mine.has(r.id) && !seen.has(r.id) && seen.add(r.id) && fitsTaste(r, taste))
+        .slice(0, 24)
+        .map(({ overview, ...r }) => ({ ...r, status: 'todo' })); // ajouté depuis l'agenda : « À voir »
+    }
+    upcoming = res;
+    store.set('upcoming', res);
+  } finally {
+    upcomingLoading = false;
+    if (state.view === 'agenda') render();
+  }
+}
+
+function upcomingEvents() {
+  loadUpcoming();
+  if (!upcoming) return [];
+  const out = [];
+  for (const type of ['movie', 'tv']) {
+    for (const item of upcoming[type] || []) {
+      if (inList(item.id, type)) continue;
+      agendaFetch(type, item);
+      const e = agendaCache[k(item.id, type)]?.e;
+      // séries : seulement les nouvelles saisons et nouvelles séries (pas chaque épisode)
+      if (e?.date && isUpcoming(e.date) && (type === 'movie' || e.kind === 'season' || e.kind === 'premiere')) {
+        out.push({ ...e, item, type, foryou: true });
+      }
+    }
+  }
+  return out;
+}
 
 let agendaShown = []; // évènements datés affichés (pour l'export calendrier)
 function renderAgenda() {
   const events = agendaEvents();
   const loading = agendaPending.size > 0;
-  const shownAll = events.filter((e) => e.kind !== 'waiting');
+  const shownAll = [...events.filter((e) => e.kind !== 'waiting'), ...upcomingEvents()];
   const [, , match] = AG_FILTERS.find(([v]) => v === state.agendaFilter) || AG_FILTERS[0];
   setHTML(el.agendaFilter, shownAll.length ? AG_FILTERS.map(([v, label, fn]) => {
     const n = shownAll.filter(fn).length;
-    return v !== 'all' && !n ? '' : `<button class="chip ${state.agendaFilter === v ? 'on' : ''}" data-agf="${v}">${label} <span>${n}</span></button>`;
+    return v !== 'all' && v !== 'foryou' && !n ? '' : `<button class="chip ${state.agendaFilter === v ? 'on' : ''}" data-agf="${v}">${label} <span>${n}</span></button>`;
   }).join('') : '');
 
   const byDate = (a, b) => a.date.localeCompare(b.date) || a.item.title.localeCompare(b.item.title, 'fr');
   const dated = shownAll.filter((e) => e.date && match(e)).sort(byDate);
+  const forYou = state.agendaFilter === 'foryou';
   const undated = shownAll.filter((e) => !e.date && match(e)).sort((a, b) => a.item.title.localeCompare(b.item.title, 'fr'));
-  const waiting = state.agendaFilter === 'all' || state.agendaFilter === 'season'
+  const waiting = forYou ? [] : state.agendaFilter === 'all' || state.agendaFilter === 'season'
     ? events.filter((e) => e.kind === 'waiting').sort((a, b) => a.item.title.localeCompare(b.item.title, 'fr'))
     : [];
   agendaShown = dated;
@@ -1095,11 +1200,13 @@ function renderAgenda() {
   if (!dated.length && !undated.length) {
     const empty = !state.lists.tv.length && !state.lists.movie.length
       ? 'Ajoute des séries et des films à ta liste : leurs prochaines saisons et sorties apparaîtront ici.'
-      : loading ? '' : state.agendaFilter !== 'all' ? 'Rien de prévu dans cette catégorie.'
+      : loading || upcomingLoading ? '' : forYou ? 'Rien à venir dans tes genres pour le moment.'
+      : state.agendaFilter !== 'all' ? 'Rien de prévu dans cette catégorie.'
       : 'Aucune nouvelle saison ni sortie annoncée pour les titres de ta liste.';
     if (loading && !waiting.length) html = Array.from({ length: 5 }, () => '<div class="ag-row skel-row"><div class="ag-thumb skel"></div><div class="ag-meta"><div class="skel ag-line"></div><div class="skel ag-line short"></div></div></div>').join('') + html;
     else if (empty) html = `<div class="empty">${empty}</div>` + html;
   }
+  if (forYou && dated.length) html = '<p class="pick-hint muted">Sorties et nouvelles saisons dans tes genres préférés, hors de ta liste. Touche + pour l’ajouter « À voir ».</p>' + html;
   html += '<p class="ag-credit muted">Dates fournies par TMDB, susceptibles de changer.</p>';
   setHTML(el.agendaBody, html);
 }
@@ -1369,6 +1476,8 @@ $('#clearList').addEventListener('click', () => {
   if (!n) return;
   const what = type === 'movie' ? `tes ${n} film${n > 1 ? 's' : ''}` : `tes ${n} série${n > 1 ? 's' : ''}`;
   if (!confirm(`Vider ta liste ? ${what[0].toUpperCase() + what.slice(1)} seront retirés.`)) return;
+  const now = Date.now();
+  for (const i of state.lists[type]) state.removed[type][i.id] = now;
   state.lists[type] = [];
   saveLists();
   saveReco();
@@ -1379,10 +1488,11 @@ $('#clearList').addEventListener('click', () => {
 // ---------- Compte : connexion Google + liste sur le serveur (api.php) ----------
 let googleClientId = '';
 
-async function api(action, body) {
+async function api(action, body, { keepalive = false } = {}) {
   const res = await fetch(`api.php?action=${action}`, {
     method: body ? 'POST' : 'GET',
     credentials: 'same-origin',
+    keepalive,
     headers: { 'X-CineRadar': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -1397,15 +1507,73 @@ function saveLists() {
   else store.set('lists', state.lists); // mode local (sans serveur)
 }
 
-const pushLists = debounce(async () => {
+// ---------- Synchronisation entre appareils ----------
+// Chaque envoi est fusionné titre par titre sur le serveur (la modification la plus récente gagne),
+// puis l'appareil reprend la liste fusionnée. Au retour sur l'onglet, la liste est relue.
+let editSeq = 0;      // compteur de modifications locales
+let pushTimer = null; // envoi programmé
+let pushing = null;   // envoi en cours
+
+function pushLists() {
+  editSeq++;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(flushLists, 600);
+}
+
+async function flushLists({ keepalive = false } = {}) {
+  clearTimeout(pushTimer);
+  pushTimer = null;
   if (!state.user) return;
+  while (pushing) await pushing;
+  const seq = editSeq;
+  const removed = state.removed;
+  state.removed = { movie: {}, tv: {} };
+  const body = { lists: state.lists, removed };
+  // keepalive (envoi garanti à la fermeture de la page) est limité à 64 Ko
+  const small = keepalive && JSON.stringify(body).length < 60000;
+  pushing = (async () => {
+    try {
+      const res = await api('save', body, { keepalive: small });
+      if (seq === editSeq && !pushTimer && res.lists) adoptLists(res.lists);
+    } catch (e) {
+      for (const t of ['movie', 'tv']) state.removed[t] = { ...removed[t], ...state.removed[t] };
+      if (e.status === 401) showLogin('Ta session a expiré, reconnecte-toi.');
+      else if (!keepalive) toast('Sauvegarde impossible, nouvel essai à la prochaine modification');
+    } finally {
+      pushing = null;
+    }
+  })();
+  return pushing;
+}
+
+// Remplace la liste locale par celle du serveur (sans redessiner si rien n'a changé)
+function adoptLists(lists) {
+  const next = { movie: lists.movie || [], tv: lists.tv || [] };
+  if (JSON.stringify(next) === JSON.stringify(state.lists)) return;
+  state.lists = next;
+  for (const t of ['movie', 'tv']) for (const i of next[t]) fetchReco(t, i.id); // recos des titres ajoutés ailleurs
+  render();
+}
+
+// Relit la liste du serveur (modifications faites sur un autre appareil)
+async function pullLists() {
+  if (!state.user || pushTimer || pushing) return;
+  const seq = editSeq;
   try {
-    await api('save', { lists: state.lists });
+    const lists = await api('lists');
+    if (seq === editSeq && !pushTimer && !pushing && state.user) adoptLists(lists);
   } catch (e) {
     if (e.status === 401) showLogin('Ta session a expiré, reconnecte-toi.');
-    else toast('Sauvegarde impossible, nouvel essai à la prochaine modification');
   }
-}, 600);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { if (pushTimer) flushLists({ keepalive: true }); }
+  else pullLists();
+});
+window.addEventListener('pagehide', () => { if (pushTimer) flushLists({ keepalive: true }); });
+window.addEventListener('focus', () => pullLists());
+setInterval(() => { if (document.visibilityState === 'visible') pullLists(); }, 60000);
 
 function loadGoogle() {
   if (window.google?.accounts?.id) return Promise.resolve();
@@ -1477,7 +1645,8 @@ async function enter(user) {
 
   // Titres sans classement (ajoutés avant l'arrivée de « À voir / Déjà vu ») : « Déjà vu » par défaut
   let unclassified = 0;
-  for (const i of [...state.lists.movie, ...state.lists.tv]) if (!i.status) { i.status = 'seen'; unclassified++; }
+  // u = 1 : l'emporte sur l'ancien « sans classement » mais jamais sur un vrai changement fait ailleurs
+  for (const i of [...state.lists.movie, ...state.lists.tv]) if (!i.status) { i.status = 'seen'; i.u ||= 1; unclassified++; }
   if (unclassified) pushLists();
 
   el.auth.hidden = true;
@@ -1506,7 +1675,7 @@ function renderUser() {
 
 async function logout() {
   el.userMenu.hidden = true;
-  try { await api('save', { lists: state.lists }); } catch { /* déjà sauvegardé normalement */ }
+  if (pushTimer || pushing) await flushLists(); // envoie la dernière modification en attente
   try { await api('logout', {}); } catch { /* le cookie expirera de lui-même */ }
   window.google?.accounts?.id?.disableAutoSelect();
   showLogin();
