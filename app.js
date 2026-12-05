@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 27;                    // affichée dans le menu du compte
+const APP_VERSION = 28;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -404,7 +404,7 @@ function recoFor(id) {
     .map((r, pos) => ({ ...r, score: 1 - pos / items.length }))
     .filter((r) => !mine.has(r.id) && r.votes >= MIN_VOTES
       && !(own && FORMAT_GENRES.some((g) => r.genres?.includes(g) && !own.includes(g))))
-    .sort(recoSort());
+    .sort(byRating); // équivalents d'un titre : toujours les mieux notés d'abord
 }
 
 // Catégorie principale d'un titre (1er genre TMDB) : undefined pendant le chargement, null si inconnue
@@ -568,7 +568,8 @@ function renderNow() {
   // Titre sélectionné : aucun filtre, uniquement des recommandations de sa catégorie principale
   const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
   const genreLoading = !!sel && selGenre === undefined;
-  const order = state.filters.sort === 'reco' ? "les plus recommandés d'abord" : "les mieux notés d'abord";
+  const order = state.filters.sort === 'reco' && !sel ? "les plus recommandés d'abord" : "les mieux notés d'abord";
+  $('#filters .sort-switch').hidden = !!sel; // équivalents : tri par note uniquement
   $('#recoSub').textContent = sel && selGenre && state.genreNames[selGenre]
     ? `Même catégorie : ${state.genreNames[selGenre]} · ${order}`
     : order[0].toUpperCase() + order.slice(1);
