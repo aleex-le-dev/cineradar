@@ -1121,8 +1121,21 @@ button, a, label, .card { touch-action: manipulation; }
 }
 .ag-waiting summary span { opacity: .6; font-weight: 500; }
 .ag-waiting p { margin: 8px 0 10px; }
-.ag-names { display: flex; flex-wrap: wrap; gap: 6px; }
-.ag-names .chip { padding: 6px 11px; font-size: 12px; }
+.ag-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 14px 10px; }
+.ag-mini { display: grid; gap: 6px; text-align: left; min-width: 0; }
+.ag-mini img, .ag-mini .noimg {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  height: auto;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--surface-2);
+  transition: transform .15s;
+}
+.ag-mini .noimg { display: grid; place-items: center; padding: 6px; font-size: 11px; text-align: center; color: var(--muted); }
+.ag-mini:hover img { transform: translateY(-2px); }
+.ag-mini-name { font-size: 12px; color: #c8c8d0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 600px) { .ag-names { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } }
 .ag-credit { margin-top: 18px; font-size: 11px; text-align: center; }
 .skel-row { cursor: default; }
 .ag-line { height: 12px; border-radius: 6px; width: 70%; }
@@ -1154,3 +1167,27 @@ button, a, label, .card { touch-action: manipulation; }
 }
 .ag-cal:hover, .ag-cal:active { background: var(--surface-2); color: var(--text); }
 .ag-row { padding-right: 6px; }
+
+/* ---------- Tri des recommandations : Note | Recommandation ---------- */
+.sort-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sort-switch span { padding: 0 6px 0 9px; color: var(--muted); font-weight: 500; }
+.sort-switch button {
+  padding: 5px 11px;
+  border-radius: 999px;
+  color: var(--muted);
+  transition: background .2s, color .2s;
+}
+.sort-switch button:hover { color: var(--text); }
+.sort-switch button.on { background: var(--text); color: #0a0a0c; }
+.reco-zone.split .sort-switch { font-size: 12px; }
+.reco-zone.split .sort-switch button { padding: 4px 9px; }

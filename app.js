@@ -46,7 +46,7 @@ const state = {
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
-  filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true },
+  filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
@@ -305,16 +305,22 @@ function computeReco() {
   for (const it of list) {
     const c = state.reco[k(it.id)];
     if (!c) continue;
-    for (const r of c.items) {
-      if (mine.has(r.id)) continue;
+    c.items.forEach((r, pos) => {
+      if (mine.has(r.id)) return;
+      // TMDB classe ses recommandations par pertinence : la 1re compte 1, la dernière presque 0
+      const w = 1 - pos / c.items.length;
       const e = map.get(r.id);
-      if (e) e.hits++;
-      else map.set(r.id, { ...r, hits: 1 });
-    }
+      if (e) { e.hits++; e.score += w; }
+      else map.set(r.id, { ...r, hits: 1, score: w });
+    });
   }
   const taste = tasteProfile(list);
-  return [...map.values()].filter((r) => r.votes >= MIN_VOTES && fitsTaste(r, taste)).sort(byRating);
+  return [...map.values()].filter((r) => r.votes >= MIN_VOTES && fitsTaste(r, taste)).sort(recoSort());
 }
+
+// Tri des recommandations : par note, ou par recommandation (titres de la liste qui le proposent et rang TMDB)
+const byScore = (a, b) => b.score - a.score || byRating(a, b);
+const recoSort = () => (state.filters.sort === 'reco' ? byScore : byRating);
 
 // ---------- Goûts : les recommandations restent dans le domaine de Ma liste ----------
 // Genres « de format » (animation, jeunesse, téléréalité, documentaire…) : proposés seulement
@@ -339,10 +345,12 @@ function recoFor(id) {
   const item = state.lists[state.type].find((i) => i.id === id);
   // même format que le titre choisi : pas de dessin animé pour une série en prises de vues réelles
   const own = item?.genres?.length ? item.genres : null;
-  return (state.reco[k(id)]?.items || [])
+  const items = state.reco[k(id)]?.items || [];
+  return items
+    .map((r, pos) => ({ ...r, score: 1 - pos / items.length }))
     .filter((r) => !mine.has(r.id) && r.votes >= MIN_VOTES
       && !(own && FORMAT_GENRES.some((g) => r.genres?.includes(g) && !own.includes(g))))
-    .sort(byRating);
+    .sort(recoSort());
 }
 
 // Catégorie principale d'un titre (1er genre TMDB) : undefined pendant le chargement, null si inconnue
@@ -478,9 +486,15 @@ function renderNow() {
   // Titre sélectionné : aucun filtre, uniquement des recommandations de sa catégorie principale
   const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
   const genreLoading = !!sel && selGenre === undefined;
+  const order = state.filters.sort === 'reco' ? "les plus recommandés d'abord" : "les mieux notés d'abord";
   $('#recoSub').textContent = sel && selGenre && state.genreNames[selGenre]
-    ? `Même catégorie : ${state.genreNames[selGenre]} · les mieux notés d'abord`
-    : "Les mieux notés d'abord";
+    ? `Même catégorie : ${state.genreNames[selGenre]} · ${order}`
+    : order[0].toUpperCase() + order.slice(1);
+  document.querySelectorAll('[data-sort]').forEach((b) => {
+    const on = b.dataset.sort === state.filters.sort;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
 
   // Recommandations + filtres (animés, version française) + catégorie
   const raw = sel
@@ -912,6 +926,14 @@ document.querySelector('main').addEventListener('click', (e) => {
     return render();
   }
 
+  const sortBtn = e.target.closest('[data-sort]');
+  if (sortBtn) {
+    state.filters.sort = sortBtn.dataset.sort;
+    store.set('filters', state.filters);
+    state.recoLimit = RECO_PAGE;
+    return render();
+  }
+
   if (e.target.closest('[data-more]')) {
     state.recoLimit += RECO_PAGE;
     return render();
@@ -1216,9 +1238,15 @@ function renderAgenda() {
   if (undated.length) html += '<h3 class="ag-month">Date à confirmer</h3>' + undated.map(agendaRow).join('');
   if (waiting.length) {
     for (const e of waiting) state.index.set(k(e.item.id, e.type), e.item);
-    html += `<details class="ag-waiting"><summary>En attente d'annonce <span>${waiting.length}</span></summary>
+    html += `<details class="ag-waiting" open><summary>En attente d'annonce <span>${waiting.length}</span></summary>
       <p class="muted">Séries toujours en cours, sans nouvelle saison annoncée pour l'instant.</p>
-      <div class="ag-names">${waiting.map((e) => `<button class="chip" data-open="${e.item.id}" data-type="tv">${esc(e.item.title)}</button>`).join('')}</div>
+      <div class="ag-names">${waiting.map((e) => `
+        <button class="ag-mini" data-open="${e.item.id}" data-type="tv" aria-label="${esc(e.item.title)}">
+          ${e.item.poster
+            ? `<img src="${IMG}w154${e.item.poster}" srcset="${IMG}w92${e.item.poster} 92w, ${IMG}w154${e.item.poster} 154w" sizes="96px" width="92" height="138" alt="" loading="lazy" decoding="async">`
+            : `<span class="noimg">${esc(e.item.title)}</span>`}
+          <span class="ag-mini-name">${esc(e.item.title)}</span>
+        </button>`).join('')}</div>
     </details>`;
   }
   if (loading) html += '<p class="checking muted">Recherche des prochaines dates…</p>';

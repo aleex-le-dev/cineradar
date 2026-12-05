@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -139,6 +139,11 @@
               <span class="box"></span>
               En français uniquement
             </label>
+            <div class="sort-switch" role="group" aria-label="Trier les recommandations">
+              <span>Trier</span>
+              <button type="button" data-sort="vote">Note</button>
+              <button type="button" data-sort="reco">Recommandation</button>
+            </div>
           </div>
           <div id="genres" class="chips" hidden></div>
           <div id="reco" class="grid"></div>
@@ -247,6 +252,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
