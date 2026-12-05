@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 30;                    // affichée dans le menu du compte
+const APP_VERSION = 31;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -559,7 +559,6 @@ function renderNow() {
     : fullList.length
       ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
-  $('#pickHint').hidden = !list.length || !!sel;
   requestAnimationFrame(updateListProgress);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
@@ -568,11 +567,11 @@ function renderNow() {
   // Titre sélectionné : aucun filtre, uniquement des recommandations de sa catégorie principale
   const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
   const genreLoading = !!sel && selGenre === undefined;
-  const order = state.filters.sort === 'reco' && !sel ? "les plus recommandés d'abord" : "les mieux notés d'abord";
   $('#filters .sort-switch').hidden = !!sel; // équivalents : tri par note uniquement
-  $('#recoSub').textContent = sel && selGenre && state.genreNames[selGenre]
-    ? `Même catégorie : ${state.genreNames[selGenre]} · ${order}`
-    : order[0].toUpperCase() + order.slice(1);
+  // sous-titre seulement pour les équivalents d'un titre : sa catégorie
+  const subGenre = sel && selGenre && state.genreNames[selGenre];
+  $('#recoSub').hidden = !subGenre;
+  $('#recoSub').textContent = subGenre ? `Même catégorie : ${subGenre}` : '';
   document.querySelectorAll('[data-sort]').forEach((b) => {
     const on = b.dataset.sort === state.filters.sort;
     b.classList.toggle('on', on);

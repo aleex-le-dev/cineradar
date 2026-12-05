@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=30">
+  <link rel="stylesheet" href="style.css?v=31">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -125,7 +125,6 @@
         </span>
       </div>
       <div id="listFilter" class="chips list-filter" hidden></div>
-      <p id="pickHint" class="pick-hint muted" hidden>Touche un titre pour voir ses équivalents</p>
       <div id="myList" class="rail"></div>
       <div id="listProgress" class="list-progress" hidden><span></span></div>
 
@@ -137,7 +136,7 @@
             <h2 id="recoTitle">Pour toi</h2>
             <button id="recoReset" class="text-btn" hidden>✕ Fermer</button>
           </div>
-          <p id="recoSub" class="pick-hint muted">Les mieux notés d'abord</p>
+          <p id="recoSub" class="pick-hint muted" hidden></p>
           <div id="filters" class="filters" hidden>
             <label class="toggle">
               <input type="checkbox" id="fAnime">
@@ -294,6 +293,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=30"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>
