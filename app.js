@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 18;                    // affichée dans le menu du compte
+const APP_VERSION = 19;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -205,8 +205,8 @@ const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupé
 // ---------- Liste ----------
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
-  // nouveau titre : « À classer » jusqu'à ce qu'on choisisse « Vu » ou « À voir » sur son affiche
-  // (import Netflix : « Vu » ; ajout depuis l'agenda « À venir » : « À voir »)
+  // nouveau titre : « À classer » jusqu'à ce qu'on choisisse « À voir » ou « Déjà vu » sur son affiche
+  // (import Netflix : « Déjà vu » ; ajout depuis l'agenda « À venir » : « À voir »)
   state.lists[type].push({ ...item, status: item.status || 'wait', u: Date.now() });
   delete state.removed[type][item.id];
   saveLists();
@@ -465,10 +465,10 @@ function tile(item, mode, selected = false) {
   const act = mode === 'list'
     ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
       + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
-      // classement rapide : interrupteur texte « Vu | À voir »
-      + `<span class="status-toggle ${waiting ? 'wait' : ''}" role="group" aria-label="${waiting ? 'À classer : vu ou à voir ?' : 'Classement'}">
-          <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" aria-pressed="${st === 'seen'}">Vu</span>
+      // classement rapide : interrupteur « À voir | Déjà vu » (mêmes mots et même ordre que les filtres)
+      + `<span class="status-toggle ${waiting ? 'wait' : ''}" role="group" aria-label="${waiting ? 'À classer : à voir ou déjà vu ?' : 'Classement'}">
           <span class="st ${st === 'todo' ? 'on' : ''}" data-status="todo" data-id="${item.id}" role="button" aria-pressed="${st === 'todo'}">À voir</span>
+          <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" aria-pressed="${st === 'seen'}">Déjà vu</span>
         </span>`
       + (item.src === 'netflix' ? '<span class="src-nf" title="Importé de Netflix" aria-label="Importé de Netflix">N</span>' : '')
     : `<span class="act" data-add="${item.id}" aria-label="Ajouter">${ICON.plus}</span>`;
@@ -538,7 +538,7 @@ function renderNow() {
   setHTML(el.myList, list.length
     ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
     : fullList.length
-      ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « Vu / À voir » en bas des affiches.</div>`
+      ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   $('#pickHint').hidden = !list.length || !!sel;
 
@@ -625,7 +625,7 @@ function renderNow() {
     setHTML(el.reco, `<div class="empty">${list.length
       ? (sel ? 'Aucun équivalent de la même catégorie pour ce titre.'
         : raw.length ? 'Aucun titre ne correspond à ces filtres.'
-          : !watched(fullList).length ? 'Les recommandations se basent sur tes titres « Vu ». Classe au moins un titre en « Vu ».'
+          : !watched(fullList).length ? 'Les recommandations se basent sur tes titres « Déjà vu ». Classe au moins un titre en « Déjà vu ».'
           : 'Pas encore de recommandations pour ces titres.')
       : 'Tes recommandations apparaîtront ici, triées par note.'}</div>`);
   }

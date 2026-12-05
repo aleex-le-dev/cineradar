@@ -1219,3 +1219,6 @@ button, a, label, .card { touch-action: manipulation; }
 .status-toggle.wait { box-shadow: 0 0 0 1.5px var(--gold); animation: waitPulse 2s ease-in-out 3; }
 .tile.is-wait .name::before { content: 'À classer · '; color: var(--gold); font-weight: 600; }
 @keyframes waitPulse { 50% { box-shadow: 0 0 0 3px #ffc94d88; } }
+/* « À voir | Déjà vu » : toujours sur une ligne, plus serré sur les petites affiches */
+.status-toggle, .status-toggle .st { white-space: nowrap; }
+@media (max-width: 400px) { .status-toggle .st { padding: 0 5px; font-size: 10.5px; } }
