@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -55,7 +55,7 @@
     <div class="actions">
       <button id="importBtn" class="pill-btn" aria-label="Importer depuis Netflix">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
-        Importer Netflix
+        <span class="label">Importer Netflix</span>
       </button>
       <button id="userBtn" class="avatar" aria-label="Mon compte" hidden></button>
       <div id="userMenu" class="user-menu" hidden>
@@ -110,6 +110,12 @@
     <section id="results" class="results" hidden></section>
 
     <section id="home">
+      <!-- Titres « À classer » : on les classe en glissant (carte plein écran) -->
+      <button id="classifyBanner" class="classify-banner" hidden>
+        <span class="cb-thumbs"></span>
+        <span class="cb-text"><b></b><small class="touch-only">Glisse à droite si tu l'as vu, à gauche pour « À voir »</small><small class="mouse-only">Une affiche à la fois : Déjà vu ou À voir (flèches ← →)</small></span>
+        <span class="cb-go" aria-hidden="true">›</span>
+      </button>
       <div class="row-head">
         <h2>Ma liste</h2>
         <span class="row-tools">
@@ -196,6 +202,7 @@
       <button class="sheet-close icon-btn" data-close aria-label="Fermer">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
+      <span class="grab" aria-hidden="true"></span>
       <div id="sheetBody"></div>
     </article>
   </div>
@@ -264,9 +271,28 @@
     </form>
   </dialog>
 
+  <!-- Classer en glissant : droite = Déjà vu, gauche = À voir -->
+  <div id="deck" class="deck" hidden role="dialog" aria-modal="true" aria-label="Classer mes titres">
+    <div class="deck-top">
+      <button class="icon-btn" data-deck-close aria-label="Fermer">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <span id="deckCount" class="deck-count"></span>
+      <button id="deckUndo" class="icon-btn" aria-label="Revenir au titre précédent">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>
+      </button>
+    </div>
+    <div id="deckStack" class="deck-stack"></div>
+    <div class="deck-actions">
+      <button class="deck-btn todo" data-deck="todo"><span aria-hidden="true">←</span> À voir</button>
+      <button class="deck-btn skip" data-deck="skip">Plus tard</button>
+      <button class="deck-btn seen" data-deck="seen">Déjà vu <span aria-hidden="true">→</span></button>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=25"></script>
+  <script src="app.js?v=26"></script>
 </body>
 </html>

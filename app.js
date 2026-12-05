@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 25;                    // affichée dans le menu du compte
+const APP_VERSION = 26;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -506,6 +506,7 @@ function renderNow() {
     agendaOn ? b.dataset.view === 'agenda' : b.dataset.type === type));
   el.q.placeholder = LABEL[type].search;
   applyView();
+  if (!deck.el.hidden) deckSync();
   if (agendaOn) return renderAgenda();
 
   // Ma liste
@@ -536,6 +537,14 @@ function renderNow() {
       const what = last.length > 1 ? `les ${last.length} titres retirés` : `« ${esc(last[0].title)} »`;
       return `<button class="chip undo" data-undo title="Remettre ${what} dans ta liste">↶ Annuler${undo.length > 1 ? ` <span>${undo.length}</span>` : ''}</button>`;
     })() : ''));
+  // Bandeau « N titres à classer » : ouvre les cartes à glisser
+  const banner = $('#classifyBanner');
+  banner.hidden = !nWait;
+  if (nWait) {
+    banner.querySelector('b').textContent = `${nWait} titre${nWait > 1 ? 's' : ''} à classer`;
+    setHTML(banner.querySelector('.cb-thumbs'), fullList.filter((i) => i.status === 'wait' && i.poster).slice(0, 3)
+      .map((i) => `<img src="${IMG}w92${i.poster}" alt="" width="46" height="69" decoding="async">`).join(''));
+  }
   const lfNow = state.listFilter[type];
   const list = lfNow === 'all' ? fullList : fullList.filter((i) => i.status === lfNow);
   const sel = selectedItem();
@@ -1111,6 +1120,240 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
   render();
   window.scrollTo({ top: 0 });
 }));
+
+// ---------- Classer en glissant : une affiche en grand, droite = Déjà vu, gauche = À voir ----------
+const deck = { type: 'movie', queue: [], done: [], el: $('#deck'), stack: $('#deckStack') };
+const DECK_LABEL = { seen: 'Déjà vu', todo: 'À voir' };
+
+function openDeck() {
+  const type = state.type;
+  deck.type = type;
+  deck.queue = state.lists[type].filter((i) => i.status === 'wait').sort(byRating).map((i) => i.id);
+  deck.done = [];
+  if (!deck.queue.length) return;
+  closeSheet();
+  deck.el.hidden = false;
+  document.body.classList.add('locked');
+  renderDeck();
+}
+
+function closeDeck() {
+  if (deck.el.hidden) return;
+  deck.el.hidden = true;
+  document.body.classList.remove('locked');
+  const n = deck.done.filter((d) => d.status !== 'skip').length;
+  if (n) toast(`${n} titre${n > 1 ? 's' : ''} classé${n > 1 ? 's' : ''}`);
+  render();
+}
+
+const deckItem = (id) => state.lists[deck.type].find((i) => i.id === id);
+
+function deckCard(item, top) {
+  const genres = (item.genres || []).map((g) => state.genreNames[g]).filter(Boolean).slice(0, 3).join(' · ');
+  return `
+    <div class="deck-card ${top ? 'top' : 'next'}" data-id="${item.id}">
+      ${item.poster
+        ? `<img src="${IMG}w500${item.poster}" srcset="${IMG}w342${item.poster} 342w, ${IMG}w500${item.poster} 500w, ${IMG}w780${item.poster} 780w" sizes="(min-width: 600px) 400px, 92vw" alt="" draggable="false" decoding="async">`
+        : `<div class="noimg">${esc(item.title)}</div>`}
+      <span class="stamp seen">Déjà vu</span>
+      <span class="stamp todo">À voir</span>
+      <div class="deck-info">
+        <h3>${esc(item.title)}</h3>
+        <p class="deck-meta">${item.vote ? `<b>★ ${item.vote.toFixed(1)}</b>` : ''}${item.year ? `<span>${item.year}</span>` : ''}${genres ? `<span>${esc(genres)}</span>` : ''}</p>
+        ${top ? `<button class="deck-more" data-deck-open="${item.id}">Voir la fiche</button>` : ''}
+      </div>
+    </div>`;
+}
+
+function renderDeck() {
+  // les titres retirés ou classés ailleurs entre-temps (autre appareil) sortent de la file
+  deck.queue = deck.queue.filter((id) => deckItem(id)?.status === 'wait');
+  const total = deck.queue.length + deck.done.length;
+  $('#deckCount').textContent = deck.queue.length ? `${deck.done.length + 1} / ${total}` : '';
+  $('#deckUndo').disabled = !deck.done.length;
+  deck.el.querySelector('.deck-actions').hidden = !deck.queue.length;
+  if (!deck.queue.length) {
+    deck.stack.innerHTML = `<div class="deck-end"><span class="deck-check" aria-hidden="true">✓</span>
+      <h3>Tout est classé</h3><p class="muted">Tes recommandations tiennent compte des titres « Déjà vu ».</p>
+      <button class="btn" data-deck-close>Terminer</button></div>`;
+    return;
+  }
+  const [a, b] = deck.queue.map(deckItem);
+  deck.stack.innerHTML = (b ? deckCard(b, false) : '') + deckCard(a, true);
+}
+
+// Synchro arrivée pendant le classement : on ne redessine que si la file a changé
+function deckSync() {
+  if (deck.stack.querySelector('.gone')) return; // animation en cours : deckDecide redessinera
+  const n = deck.queue.length;
+  if (deck.queue.filter((id) => deckItem(id)?.status === 'wait').length !== n) renderDeck();
+}
+
+// Classe le titre du dessus ; « skip » le laisse « À classer » (il revient la prochaine fois)
+function deckDecide(status) {
+  const id = deck.queue.shift();
+  const item = deckItem(id);
+  if (!item) return renderDeck();
+  deck.done.push({ id, status, prev: item.status });
+  if (status !== 'skip') {
+    item.status = status;
+    item.u = Date.now();
+    saveLists();
+  }
+  renderDeck();
+}
+
+function deckUndo() {
+  const last = deck.done.pop();
+  if (!last) return;
+  const item = deckItem(last.id);
+  if (item && last.status !== 'skip') { item.status = last.prev; item.u = Date.now(); saveLists(); }
+  if (item) deck.queue.unshift(last.id);
+  renderDeck();
+}
+
+// Envoie la carte hors de l'écran (animation), puis classe
+function deckFling(status, card = deck.stack.querySelector('.deck-card.top')) {
+  if (!card || card.classList.contains('gone')) return;
+  const dir = status === 'seen' ? 1 : status === 'todo' ? -1 : 0;
+  card.classList.add('gone', 'show-' + status);
+  card.style.transition = 'transform .32s var(--ease), opacity .32s';
+  card.style.transform = dir
+    ? `translateX(${dir * 140}vw) rotate(${dir * 24}deg)`
+    : 'translateY(-40px) scale(.92)';
+  card.style.opacity = '0';
+  setTimeout(() => deckDecide(status), reduceMotion() ? 0 : 260);
+}
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Glisser la carte du dessus avec le doigt (ou la souris)
+let drag = null;
+deck.stack.addEventListener('pointerdown', (e) => {
+  const card = e.target.closest('.deck-card.top');
+  if (!card || card.classList.contains('gone') || e.target.closest('button') || e.button > 0) return;
+  drag = { card, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now() };
+  try { card.setPointerCapture(e.pointerId); } catch {}
+  card.style.transition = 'none';
+});
+deck.stack.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.dx = e.clientX - drag.x;
+  drag.dy = e.clientY - drag.y;
+  const { card, dx, dy } = drag;
+  card.style.transform = `translate(${dx}px, ${dy * .25}px) rotate(${dx / 18}deg)`;
+  const p = Math.min(1, Math.abs(dx) / 110);
+  card.style.setProperty('--seen', dx > 0 ? p : 0);
+  card.style.setProperty('--todo', dx < 0 ? p : 0);
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { card, dx } = drag;
+  const speed = Math.abs(dx) / Math.max(1, performance.now() - drag.t); // px/ms
+  drag = null;
+  if (Math.abs(dx) > 110 || (Math.abs(dx) > 40 && speed > .6)) return deckFling(dx > 0 ? 'seen' : 'todo', card);
+  card.style.transition = 'transform .3s var(--ease)';
+  card.style.transform = '';
+  card.style.setProperty('--seen', 0);
+  card.style.setProperty('--todo', 0);
+}
+deck.stack.addEventListener('pointerup', endDrag);
+deck.stack.addEventListener('pointercancel', endDrag);
+
+deck.el.addEventListener('click', (e) => {
+  if (e.target.closest('[data-deck-close]')) return closeDeck();
+  const b = e.target.closest('[data-deck]');
+  if (b) return deckFling(b.dataset.deck);
+  const open = e.target.closest('[data-deck-open]');
+  if (open) openSheet(deckItem(+open.dataset.deckOpen), deck.type);
+});
+$('#deckUndo').addEventListener('click', deckUndo);
+document.addEventListener('keydown', (e) => {
+  // phase de capture : passe avant l'Échap de la fiche, qui se ferme seule si elle est ouverte
+  if (deck.el.hidden || el.sheet.classList.contains('open')) return;
+  if (e.key === 'ArrowRight') deckFling('seen');
+  else if (e.key === 'ArrowLeft') deckFling('todo');
+  else if (e.key === 'ArrowUp' || e.key === ' ') { e.preventDefault(); deckFling('skip'); }
+  else if (e.key === 'Escape') closeDeck();
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'z') deckUndo();
+}, true);
+$('#classifyBanner').addEventListener('click', openDeck);
+
+// ---------- Glisser pour changer d'onglet : Films ⇄ Séries ⇄ Agenda ----------
+const VIEWS = ['movie', 'tv', 'agenda'];
+const currentView = () => state.view === 'agenda' ? 'agenda' : state.type;
+
+function goView(v, dir = 0) {
+  const btn = document.querySelector(v === 'agenda' ? '.tab[data-view="agenda"]' : `.tab[data-type="${v}"]`);
+  if (!btn) return;
+  btn.click();
+  if (dir && !reduceMotion()) {
+    const m = document.querySelector('main');
+    m.classList.remove('slide-l', 'slide-r');
+    void m.offsetWidth; // relance l'animation
+    m.classList.add(dir > 0 ? 'slide-l' : 'slide-r');
+  }
+}
+
+// un élément qui défile lui-même à l'horizontale (rangée d'affiches, filtres) garde son geste
+function scrollsX(node) {
+  for (let n = node; n && n !== document.body; n = n.parentElement) {
+    if (n.scrollWidth > n.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true;
+  }
+  return false;
+}
+
+let sw = null;
+document.querySelector('main').addEventListener('touchstart', (e) => {
+  sw = null;
+  if (e.touches.length !== 1 || !el.results.hidden) return;
+  const t = e.touches[0];
+  if (scrollsX(e.target) || e.target.closest('input, textarea, select')) return;
+  if (t.clientX < 20 || t.clientX > innerWidth - 20) return; // bords : geste « retour » du téléphone
+  sw = { x: t.clientX, y: t.clientY, t: performance.now() };
+}, { passive: true });
+document.querySelector('main').addEventListener('touchend', (e) => {
+  if (!sw) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  const fast = performance.now() - sw.t < 600;
+  sw = null;
+  if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8 || !fast) return;
+  const i = VIEWS.indexOf(currentView()) + (dx < 0 ? 1 : -1);
+  if (i >= 0 && i < VIEWS.length) goView(VIEWS[i], dx < 0 ? 1 : -1);
+}, { passive: true });
+
+// ---------- Fiche : tirer vers le bas pour fermer ----------
+{
+  const panel = el.sheet.querySelector('.panel');
+  let pull = null;
+  panel.addEventListener('touchstart', (e) => {
+    pull = panel.scrollTop <= 0 && e.touches.length === 1 && !e.target.closest('iframe')
+      ? { y: e.touches[0].clientY, x: e.touches[0].clientX, dy: 0, on: false, t: performance.now() } : null;
+  }, { passive: true });
+  panel.addEventListener('touchmove', (e) => {
+    if (!pull) return;
+    const dy = e.touches[0].clientY - pull.y;
+    const dx = e.touches[0].clientX - pull.x;
+    if (!pull.on) {
+      if (dy < 8 || Math.abs(dx) > dy) { if (Math.abs(dy) > 8 || Math.abs(dx) > 8) pull = null; return; }
+      pull.on = true;
+      panel.style.transition = 'none';
+    }
+    e.preventDefault(); // la fiche suit le doigt au lieu de défiler
+    pull.dy = Math.max(0, dy);
+    panel.style.transform = `translateY(${pull.dy}px)`;
+  }, { passive: false });
+  const release = () => {
+    if (!pull?.on) { pull = null; return; }
+    const { dy, t } = pull;
+    pull = null;
+    panel.style.transition = '';
+    panel.style.transform = '';
+    if (dy > 110 || (dy > 50 && dy / (performance.now() - t) > .5)) closeSheet();
+  };
+  panel.addEventListener('touchend', release);
+  panel.addEventListener('touchcancel', release);
+}
 
 // Logo : retour à l'onglet Films (sans recharger la page)
 $('#homeLink').addEventListener('click', (e) => {
