@@ -176,8 +176,8 @@ const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupé
 // ---------- Liste ----------
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
-  // ajout manuel ou depuis les recommandations : « À voir » par défaut (l'import Netflix passe « Déjà vu »)
-  state.lists[type].push({ ...item, status: item.status || 'todo' });
+  // par défaut, tout titre ajouté est « Déjà vu » (le bouton 🕒 le passe en « À voir »)
+  state.lists[type].push({ ...item, status: item.status || 'seen' });
   saveLists();
   if (!silent) toast(`« ${item.title} » ajouté`);
   render();
@@ -185,14 +185,15 @@ function add(item, type = state.type, { silent = false } = {}) {
   return true;
 }
 
-// Classement rapide d'un titre de Ma liste : « À voir » / « Déjà vu » (re-cliquer retire le classement)
+// Classement rapide d'un titre de Ma liste : « À voir » / « Déjà vu »
 function setStatus(id, status, type = state.type) {
   const item = state.lists[type].find((i) => i.id === id);
   if (!item) return;
-  item.status = item.status === status ? null : status;
+  // un titre est toujours classé : re-toucher « À voir » le remet en « Déjà vu », et inversement
+  item.status = item.status === status ? (status === 'seen' ? 'todo' : 'seen') : status;
   saveLists();
   render();
-  toast(item.status ? `« ${item.title} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}` : `« ${item.title} » non classé`);
+  toast(`« ${item.title} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}`);
 }
 
 // Titre importé de Netflix mais déjà présent : icône Netflix + « Déjà vu » s'il n'était pas classé
@@ -1217,6 +1218,11 @@ async function enter(user) {
     pushLists();
     toast('Ta liste de cet appareil a été ajoutée à ton compte');
   }
+
+  // Titres sans classement (ajoutés avant l'arrivée de « À voir / Déjà vu ») : « Déjà vu » par défaut
+  let unclassified = 0;
+  for (const i of [...state.lists.movie, ...state.lists.tv]) if (!i.status) { i.status = 'seen'; unclassified++; }
+  if (unclassified) pushLists();
 
   el.auth.hidden = true;
   document.body.classList.remove('locked');
