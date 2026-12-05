@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 49;                    // affichée dans le menu du compte
+const APP_VERSION = 50;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -2790,7 +2790,8 @@ async function initPush() {
     try { pushSub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); } catch { pushSub = null; }
     if (pushSub && Notification.permission !== 'granted') pushSub = null;
     if (pushSub) {
-      api('push-sub', { sub: pushSub.toJSON() }).catch(() => {}); // au cas où le serveur l'aurait oublié
+      // au cas où le serveur l'aurait oublié (ou refusé avant une correction)
+      api('push-sub', { sub: pushSub.toJSON() }).catch((e) => toast(`Notifications : ${e.message}`));
       setTimeout(() => { agendaEvents(); syncPushEvents(true); }, 4000); // charge les dates de la liste
     }
   }
@@ -2810,9 +2811,11 @@ async function enablePush() {
     agendaEvents();
     syncPushEvents(true);
     toast('C’est activé : notification le jour des sorties, vers 9 h');
-  } catch {
+  } catch (e) {
+    // abonnement créé par le navigateur mais refusé par le serveur : on le retire pour repartir proprement
+    try { await pushSub?.unsubscribe(); } catch { /* rien */ }
     pushSub = null;
-    toast('Impossible d’activer les notifications sur cet appareil');
+    toast(`Impossible d’activer les notifications : ${e.message || 'erreur inconnue'}`);
   }
   renderNotifBox();
 }
@@ -2892,7 +2895,7 @@ $('#notifBox').addEventListener('click', (e) => {
   // keepalive : l'envoi part même si l'appli est fermée juste après
   api('push-test', { delay: 15 }, { keepalive: true })
     .then(() => toast('Notification dans 15 s : tu peux fermer l’appli'))
-    .catch(() => toast('Envoi impossible, réessaie'));
+    .catch((e) => toast(`Envoi impossible : ${e.message || 'réessaie'}`));
 });
 
 // ---------- Cache hors ligne (images et réponses TMDB) ----------

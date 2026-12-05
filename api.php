@@ -279,9 +279,17 @@ function sendPush(string $endpoint, array $v): int {
     curl_close($ch);
     return $code;
 }
+// adresse fournie par le service de push du navigateur (Google, Apple, Mozilla, Microsoft, Samsung…) :
+// https, vrai nom de domaine, jamais une adresse IP ni un réseau interne
 function validEndpoint(mixed $e): bool {
-    if (!is_string($e) || strlen($e) > 1000 || !str_starts_with($e, 'https://')) return false;
-    return (bool) preg_match(PUSH_HOSTS, (string) parse_url($e, PHP_URL_HOST));
+    if (!is_string($e) || strlen($e) > 2000 || !str_starts_with($e, 'https://')) return false;
+    $host = strtolower((string) parse_url($e, PHP_URL_HOST));
+    if (preg_match(PUSH_HOSTS, $host)) return true;
+    if (!preg_match('/^([a-z0-9-]+\.)+[a-z]{2,}$/', $host) || preg_match('/(^|\.)(localhost|local|internal|lan|home|salutalex\.fr)$/', $host)) return false;
+    $ips = @gethostbynamel($host) ?: [];
+    if (!$ips) return false;
+    foreach ($ips as $ip) if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return false;
+    return true;
 }
 function pushToAll(string $f, array &$p, array $v): int {
     $sent = 0;
