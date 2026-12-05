@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 46;                    // affichée dans le menu du compte
+const APP_VERSION = 47;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -1604,9 +1604,10 @@ function agendaEvents() {
 
 function agendaLabel(e) {
   switch (e.kind) {
-    case 'premiere': return { tag: 'Nouvelle série', what: e.eps ? `Saison 1 · ${e.eps} épisodes` : 'Premier épisode' };
-    case 'season':   return { tag: `Saison ${e.season}`, what: `Nouvelle saison${e.eps > 1 ? ` · ${e.eps} épisodes` : ''}` };
-    case 'episode':  return { tag: 'Épisode', what: `S${e.season} · É${e.ep}${e.epName && !/^(Épisode|Episode) \d+$/i.test(e.epName) ? ` · ${e.epName}` : ''}` };
+    // l'essentiel d'abord (saison, épisode) : lisible même sur un petit écran
+    case 'premiere': return { tag: 'Nouvelle série', what: e.eps ? `S1 · ${e.eps} épisodes` : 'S1 · É1' };
+    case 'season':   return { tag: `Saison ${e.season}`, what: e.eps > 1 ? `${e.eps} épisodes` : '' };
+    case 'episode':  return { tag: `S${e.season} · É${e.ep}`, what: e.epName && !/^(Épisode|Episode) \d+$/i.test(e.epName) ? e.epName : '' };
     case 'cinema':   return { tag: 'Au cinéma', what: e.intl ? 'Sortie (date internationale)' : 'Sortie en salles en France' };
     case 'vod':      return { tag: 'VOD / streaming', what: 'Sortie numérique en France' };
     case 'film':     return { tag: 'Film', what: 'Sortie annoncée' };
