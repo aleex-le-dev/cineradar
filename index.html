@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=28">
+  <link rel="stylesheet" href="style.css?v=30">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -165,7 +165,6 @@
     <section id="agenda" class="agenda" hidden>
       <div class="row-head">
         <h2>Agenda</h2>
-        <button id="icsBtn" class="text-btn" data-ics hidden>+ Mon calendrier</button>
       </div>
       <p class="pick-hint muted">Prochaines saisons et sorties des titres de ta liste</p>
       <div id="agendaFilter" class="chips"></div>
@@ -277,7 +276,10 @@
       <button class="icon-btn" data-deck-close aria-label="Fermer">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
-      <span id="deckCount" class="deck-count"></span>
+      <div class="deck-head">
+        <h2 id="deckTitle" class="deck-title"></h2>
+        <span id="deckCount" class="deck-count"></span>
+      </div>
       <button id="deckUndo" class="icon-btn" aria-label="Revenir au titre précédent">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>
       </button>
@@ -285,7 +287,6 @@
     <div id="deckStack" class="deck-stack"></div>
     <div class="deck-actions">
       <button class="deck-btn todo" data-deck="todo"><span aria-hidden="true">←</span> À voir</button>
-      <button class="deck-btn skip" data-deck="skip">Plus tard</button>
       <button class="deck-btn seen" data-deck="seen">Déjà vu <span aria-hidden="true">→</span></button>
     </div>
   </div>
@@ -293,6 +294,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=28"></script>
+  <script src="app.js?v=30"></script>
 </body>
 </html>

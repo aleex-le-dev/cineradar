@@ -1537,3 +1537,8 @@ main.slide-r { animation: slide-r .28s var(--ease); }
 @media (hover: hover) and (pointer: fine) { .touch-only { display: none; } .mouse-only { display: block; } }
 .deck-count { color: var(--text); }
 .deck-end .btn.ghost { margin-top: 10px; }
+.deck-head { flex: 1; display: grid; justify-items: center; gap: 1px; text-align: center; min-width: 0; }
+.deck-title { font-size: 17px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+.deck-head .deck-count { font-size: 12.5px; color: var(--muted); }
+.deck-actions { grid-template-columns: 1fr 1fr; }
+.deck-card { cursor: pointer; }

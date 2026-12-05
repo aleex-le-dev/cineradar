@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 28;                    // affichée dans le menu du compte
+const APP_VERSION = 30;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -115,7 +115,7 @@ function toast(msg, action = null) {
 // Annuler une suppression : les titres reviennent avec leur classement (date de modification récente,
 // pour l'emporter sur la suppression déjà envoyée aux autres appareils)
 function restore(items, type) {
-  const now = Date.now();
+  const now = stamp();
   const back = items.filter((i) => !inList(i.id, type)).map((i) => ({ ...i, u: now }));
   for (const i of back) { delete state.removed[type][i.id]; state.gone[type].delete(i.id); }
   state.lists[type].push(...back);
@@ -209,7 +209,7 @@ function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
   // nouveau titre : « À classer » jusqu'à ce qu'on choisisse « À voir » ou « Déjà vu » sur son affiche
   // (import Netflix : « Déjà vu » ; ajout depuis l'agenda « À venir » : « À voir »)
-  state.lists[type].push({ ...item, status: item.status || 'wait', u: Date.now() });
+  state.lists[type].push({ ...item, status: item.status || 'wait', u: stamp() });
   delete state.removed[type][item.id];
   state.gone[type].delete(item.id);
   saveLists();
@@ -225,7 +225,7 @@ function setStatus(id, status, type = state.type) {
   if (!item) return;
   if (item.status === status) return; // interrupteur : le côté actif ne change rien
   item.status = status;
-  item.u = Date.now(); // date de modification : la plus récente gagne entre les appareils
+  item.u = stamp(); // date de modification : la plus récente gagne entre les appareils
   saveLists();
   render();
   toast(`« ${item.title} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}`);
@@ -238,14 +238,14 @@ function markNetflix(type, id) {
   const before = item.src + item.status;
   item.src = 'netflix';
   if (!item.status || item.status === 'wait') item.status = 'seen'; // vu sur Netflix
-  if (item.src + item.status !== before) item.u = Date.now();
+  if (item.src + item.status !== before) item.u = stamp();
   saveLists();
 }
 
 function remove(id, type = state.type) {
   const item = state.lists[type].find((i) => i.id === id);
   state.lists[type] = state.lists[type].filter((i) => i.id !== id);
-  if (item) { state.removed[type][id] = Date.now(); state.gone[type].add(id); } // les autres appareils le retireront aussi
+  if (item) { state.removed[type][id] = stamp(); state.gone[type].add(id); } // les autres appareils le retireront aussi
   saveLists();
   saveReco();
   if (item) { offerUndo(type, [item]); toast(`« ${item.title} » retiré`); }
@@ -999,7 +999,6 @@ document.querySelector('main').addEventListener('click', (e) => {
   // Agenda : filtre et export calendrier
   const agf = e.target.closest('[data-agf]');
   if (agf) { state.agendaFilter = agf.dataset.agf; return render(); }
-  if (e.target.closest('[data-ics]')) return exportICS();
   const gcal = e.target.closest('[data-gcal]');
   if (gcal) return addToGoogleCalendar(agendaByKey.get(gcal.dataset.gcal));
 
@@ -1174,7 +1173,6 @@ function deckCard(item, top) {
       <div class="deck-info">
         <h3>${esc(item.title)}</h3>
         <p class="deck-meta">${item.vote ? `<b>★ ${item.vote.toFixed(1)}</b>` : ''}${item.year ? `<span>${item.year}</span>` : ''}${genres ? `<span>${esc(genres)}</span>` : ''}</p>
-        ${top ? `<button class="deck-more" data-deck-open="${item.id}">Voir la fiche</button>` : ''}
       </div>
     </div>`;
 }
@@ -1183,8 +1181,9 @@ function renderDeck() {
   // les titres retirés ou classés ailleurs entre-temps (autre appareil) sortent de la file
   deck.queue = deck.queue.filter((id) => deckItem(id)?.status === 'wait');
   const total = deck.queue.length + deck.done.length;
-  $('#deckCount').textContent = deck.queue.length
-    ? `${deck.type === 'tv' ? 'Séries' : 'Films'} à classer · ${deck.done.length + 1} / ${total}` : '';
+  const what = deck.type === 'tv' ? 'séries' : 'films';
+  $('#deckTitle').textContent = deck.queue.length ? `Tu as des ${what} à classer !` : '';
+  $('#deckCount').textContent = deck.queue.length ? `${deck.done.length + 1} / ${total}` : '';
   $('#deckUndo').disabled = !deck.done.length;
   deck.el.querySelector('.deck-actions').hidden = !deck.queue.length;
   if (!deck.queue.length) {
@@ -1213,7 +1212,7 @@ function deckDecide(status) {
   deck.done.push({ id, status, prev: item.status });
   if (status !== 'skip') {
     item.status = status;
-    item.u = Date.now();
+    item.u = stamp();
     saveLists();
   }
   renderDeck();
@@ -1223,7 +1222,7 @@ function deckUndo() {
   const last = deck.done.pop();
   if (!last) return;
   const item = deckItem(last.id);
-  if (item && last.status !== 'skip') { item.status = last.prev; item.u = Date.now(); saveLists(); }
+  if (item && last.status !== 'skip') { item.status = last.prev; item.u = stamp(); saveLists(); }
   if (item) deck.queue.unshift(last.id);
   renderDeck();
 }
@@ -1263,7 +1262,12 @@ deck.stack.addEventListener('pointermove', (e) => {
 });
 function endDrag(e) {
   if (!drag || e.pointerId !== drag.id) return;
-  const { card, dx } = drag;
+  const { card, dx, dy } = drag;
+  if (Math.abs(dx) < 8 && Math.abs(dy) < 8) { // simple appui : la fiche, comme partout ailleurs
+    drag = null;
+    card.style.transform = '';
+    return openSheet(deckItem(+card.dataset.id), deck.type);
+  }
   const speed = Math.abs(dx) / Math.max(1, performance.now() - drag.t); // px/ms
   drag = null;
   if (Math.abs(dx) > 110 || (Math.abs(dx) > 40 && speed > .6)) return deckFling(dx > 0 ? 'seen' : 'todo', card);
@@ -1294,7 +1298,7 @@ document.addEventListener('keydown', (e) => {
   if (deck.el.hidden || el.sheet.classList.contains('open')) return;
   if (e.key === 'ArrowRight') deckFling('seen');
   else if (e.key === 'ArrowLeft') deckFling('todo');
-  else if (e.key === 'ArrowUp' || e.key === ' ') { e.preventDefault(); deckFling('skip'); }
+  else if (e.key === 'Enter') { const c = deck.stack.querySelector('.deck-card.top'); if (c) openSheet(deckItem(+c.dataset.id), deck.type); }
   else if (e.key === 'Escape') closeDeck();
   else if ((e.ctrlKey || e.metaKey) && e.key === 'z') deckUndo();
 }, true);
@@ -1609,7 +1613,6 @@ function renderAgenda() {
     ? events.filter((e) => e.kind === 'waiting').sort((a, b) => a.item.title.localeCompare(b.item.title, 'fr'))
     : [];
   agendaShown = dated;
-  $('#icsBtn').hidden = !dated.length;
 
   let html = '';
   let month = '';
@@ -2042,7 +2045,7 @@ $('#clearList').addEventListener('click', async () => {
     ok: 'Vider',
   });
   if (!ok || state.lists[type].length === 0) return;
-  const now = Date.now();
+  const now = stamp();
   const removed = state.lists[type];
   for (const i of removed) { state.removed[type][i.id] = now; state.gone[type].add(i.id); }
   state.lists[type] = [];
@@ -2057,6 +2060,7 @@ $('#clearList').addEventListener('click', async () => {
 let googleClientId = '';
 
 async function api(action, body, { keepalive = false } = {}) {
+  const t0 = Date.now();
   const res = await fetch(`api.php?action=${action}`, {
     method: body ? 'POST' : 'GET',
     credentials: 'same-origin',
@@ -2067,6 +2071,7 @@ async function api(action, body, { keepalive = false } = {}) {
   let data;
   try { data = await res.json(); } catch { throw Object.assign(new Error('API indisponible'), { status: 0 }); }
   if (!res.ok) throw Object.assign(new Error(data.error || 'Erreur ' + res.status), { status: res.status });
+  if (Number.isInteger(data.now)) clockOffset = Math.round(data.now - (t0 + Date.now()) / 2);
   return data;
 }
 
@@ -2082,9 +2087,38 @@ let editSeq = 0;      // compteur de modifications locales
 let syncedAt = 0;     // dernière synchronisation réussie avec le serveur
 let pushTimer = null; // envoi programmé
 let pushing = null;   // envoi en cours
+let clockOffset = 0;  // écart entre l'horloge du serveur et celle de l'appareil
+let retryDelay = 0;   // nouvel essai après un échec (3 s, 10 s, 30 s, puis toutes les minutes)
+let failNotified = false;
+
+// Date d'une modification, à l'heure du serveur : la plus récente gagne entre les appareils
+const stamp = () => Date.now() + clockOffset;
+
+// Dernier état connu du serveur, titre par titre : on n'envoie que ce qui a changé sur l'appareil
+const serverSnap = { movie: new Map(), tv: new Map() };
+const sig = (i) => `${i.u || 0}|${i.status || ''}|${i.src || ''}|${(i.genres || []).join(',')}`;
+function snapServer(lists) {
+  for (const t of ['movie', 'tv']) serverSnap[t] = new Map((lists[t] || []).map((i) => [i.id, sig(i)]));
+}
+const changedItems = () => ({
+  movie: state.lists.movie.filter((i) => serverSnap.movie.get(i.id) !== sig(i)),
+  tv: state.lists.tv.filter((i) => serverSnap.tv.get(i.id) !== sig(i)),
+});
+
+// Modifications pas encore confirmées par le serveur, gardées sur l'appareil :
+// elles survivent à une coupure réseau ou à la fermeture de l'appli, et repartent au prochain essai
+const outboxKey = () => 'outbox:' + (state.user?.email || '');
+function writeOutbox() {
+  if (!state.user) return;
+  const prev = store.get(outboxKey(), null);
+  const removed = { movie: { ...prev?.removed?.movie, ...state.removed.movie }, tv: { ...prev?.removed?.tv, ...state.removed.tv } };
+  store.set(outboxKey(), { lists: changedItems(), removed, cal: [...state.cal] });
+}
+const hasOutbox = () => !!state.user && !!store.get(outboxKey(), null);
 
 function pushLists() {
   editSeq++;
+  writeOutbox();
   clearTimeout(pushTimer);
   pushTimer = setTimeout(flushLists, 600);
 }
@@ -2094,30 +2128,44 @@ async function flushLists({ keepalive = false } = {}) {
   pushTimer = null;
   if (!state.user) return;
   while (pushing) await pushing;
+  if (!hasOutbox()) return;
   const seq = editSeq;
-  const removed = state.removed;
-  state.removed = { movie: {}, tv: {} };
-  const body = { lists: state.lists, removed, cal: [...state.cal] };
-  // keepalive (envoi garanti à la fermeture de la page) est limité à 64 Ko
+  writeOutbox();
+  const box = store.get(outboxKey(), null);
+  state.removed = { movie: {}, tv: {} }; // désormais dans la boîte d'envoi
+  // seuls les titres modifiés partent : l'envoi reste petit, donc garanti même à la fermeture de la page
+  const body = { lists: box.lists, removed: box.removed, cal: box.cal };
   const small = keepalive && JSON.stringify(body).length < 60000;
   pushing = (async () => {
     try {
       const res = await api('save', body, { keepalive: small });
       syncedAt = Date.now();
-      if (seq === editSeq && !pushTimer && res.lists) adoptLists(res.lists);
+      retryDelay = 0;
+      failNotified = false;
+      if (res.lists) snapServer(res.lists);
+      if (seq === editSeq) {
+        localStorage.removeItem('cineradar.' + outboxKey()); // tout est confirmé
+        if (!pushTimer && res.lists) adoptLists(res.lists);
+      }
     } catch (e) {
-      for (const t of ['movie', 'tv']) state.removed[t] = { ...removed[t], ...state.removed[t] };
-      if (e.status === 401) showLogin('Ta session a expiré, reconnecte-toi.');
-      else if (!keepalive) toast('Sauvegarde impossible, nouvel essai à la prochaine modification');
+      if (e.status === 401) return showLogin('Ta session a expiré, reconnecte-toi.');
+      if (keepalive) return; // page en train de se fermer : la boîte d'envoi repartira à la réouverture
+      if (!failNotified) toast('Hors connexion : tes changements seront envoyés dès que possible');
+      failNotified = true;
+      retryDelay = Math.min(60000, retryDelay ? retryDelay * 3 : 3000);
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(flushLists, retryDelay);
     } finally {
       pushing = null;
     }
   })();
   return pushing;
 }
+window.addEventListener('online', () => { if (hasOutbox()) flushLists(); });
 
 // Remplace la liste locale par celle du serveur (sans redessiner si rien n'a changé)
 function adoptLists(lists) {
+  snapServer(lists);
   if (lists.gone) for (const t of ['movie', 'tv']) state.gone[t] = new Set(lists.gone[t] || []);
   if (Array.isArray(lists.cal)) {
     const cal = new Set(lists.cal);
@@ -2132,12 +2180,13 @@ function adoptLists(lists) {
 
 // Relit la liste du serveur (modifications faites sur un autre appareil)
 async function pullLists() {
-  if (!state.user || pushTimer || pushing) return;
+  if (!state.user || pushing) return;
+  if (pushTimer || hasOutbox()) return flushLists(); // envoyer d'abord : le serveur renvoie la liste fusionnée
   const seq = editSeq;
   try {
     const lists = await api('lists');
     syncedAt = Date.now();
-    if (seq === editSeq && !pushTimer && !pushing && state.user) adoptLists(lists);
+    if (seq === editSeq && !pushTimer && !pushing && state.user && !hasOutbox()) adoptLists(lists);
   } catch (e) {
     if (e.status === 401) showLogin('Ta session a expiré, reconnecte-toi.');
   }
@@ -2228,6 +2277,16 @@ async function enter(user) {
     return showLogin(e.status === 401 ? '' : 'Impossible de charger ta liste, réessaie.');
   }
   state.user = user;
+  // changements faits ici mais jamais arrivés au serveur (réseau coupé, appli fermée) : on les envoie d'abord
+  const box = store.get(outboxKey(), null);
+  if (box) {
+    try {
+      const res = await api('save', { lists: box.lists, removed: box.removed, cal: box.cal });
+      localStorage.removeItem('cineradar.' + outboxKey());
+      lists = { ...lists, ...res.lists };
+    } catch { /* on garde la boîte : nouvel essai à la prochaine modification ou ouverture */ }
+  }
+  snapServer(lists);
   state.lists = { movie: lists.movie || [], tv: lists.tv || [] };
   state.cal = new Set(lists.cal || []);
   for (const t of ['movie', 'tv']) state.gone[t] = new Set(lists.gone?.[t] || []);
@@ -2396,13 +2455,28 @@ for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
 // ---------- Cache hors ligne (images et réponses TMDB) ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
-  // Nouvelle version du site installée : on recharge une fois pour l'utiliser tout de suite
+  // Nouvelle version du site installée. La page vient déjà du réseau, donc elle est en général
+  // déjà à jour : on ne recharge que si elle est vraiment en retard, et jamais en pleine action
+  // (classement, fiche ouverte, sauvegarde) : dans ce cas, au prochain passage en arrière-plan.
   if (navigator.serviceWorker.controller) {
     let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloaded || pushTimer || pushing) return; // jamais pendant une sauvegarde
-      reloaded = true;
-      location.reload();
+    const reloadSoon = () => {
+      if (reloaded) return;
+      const busy = () => pushTimer || pushing || !deck.el.hidden || el.sheet.classList.contains('open');
+      if (!busy() && document.visibilityState === 'hidden') { reloaded = true; return location.reload(); }
+      document.addEventListener('visibilitychange', function later() {
+        if (document.visibilityState !== 'hidden' || busy()) return;
+        document.removeEventListener('visibilitychange', later);
+        reloaded = true;
+        location.reload();
+      });
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', async () => {
+      try {
+        const v = (await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/VERSION = 'v(\d+)'/)?.[1];
+        if (v && +v <= APP_VERSION) return; // cette page tourne déjà sur la dernière version
+      } catch { return; }
+      reloadSoon();
     });
   }
 }

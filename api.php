@@ -96,6 +96,8 @@ function cleanItem(mixed $i): ?array {
 }
 
 const TOMBSTONE_DAYS = 180;
+// heure du serveur (ms) : les appareils datent leurs modifications avec, même si leur horloge est décalée
+function nowMs(): int { return (int) (microtime(true) * 1000); }
 
 // Titres retirés volontairement (pour qu'un import Netflix ne les remette pas)
 function goneIds(mixed $del): array {
@@ -231,12 +233,12 @@ switch ("$method $action") {
         if (is_file($file)) @touch($file); // date de dernière activité (durée de conservation)
         purgeInactive();
         $l = loadLists($file);
-        out(['movie' => $l['movie'] ?? [], 'tv' => $l['tv'] ?? [], 'cal' => $l['cal'] ?? [], 'gone' => goneIds($l['del'] ?? [])]);
+        out(['movie' => $l['movie'] ?? [], 'tv' => $l['tv'] ?? [], 'cal' => $l['cal'] ?? [], 'gone' => goneIds($l['del'] ?? []), 'now' => nowMs()]);
 
     case 'POST save':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
         $merged = saveLists(dataFile($user, $SECRET), $body['lists'] ?? null, $body['removed'] ?? [], $body['cal'] ?? []);
-        out(['ok' => true, 'lists' => $merged]);
+        out(['ok' => true, 'lists' => $merged, 'now' => nowMs()]);
 
     // RGPD : droit d'accès / portabilité (toutes les données détenues sur le compte)
     case 'GET export':
