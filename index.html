@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=37">
+  <link rel="stylesheet" href="style.css?v=38">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -118,7 +118,7 @@
       </button>
       <!-- Deux pages : recommandations (accueil) et Ma liste -->
       <div id="homeSeg" class="seg" role="tablist" aria-label="Affichage">
-        <button type="button" role="tab" data-sec="reco">Pour toi</button>
+        <button type="button" role="tab" data-sec="reco">Tes recommandations</button>
         <button type="button" role="tab" data-sec="list">Ma liste <span id="segCount"></span></button>
       </div>
 
@@ -141,7 +141,7 @@
         <aside id="focus" class="focus" hidden></aside>
         <div class="reco-col">
           <div class="row-head">
-            <h2 id="recoTitle">Pour toi</h2>
+            <h2 id="recoTitle">Tes recommandations</h2>
             <button id="recoReset" class="text-btn" hidden>✕ Fermer</button>
           </div>
           <p id="recoSub" class="pick-hint muted" hidden></p>
@@ -295,6 +295,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=38"></script>
 </body>
 </html>
