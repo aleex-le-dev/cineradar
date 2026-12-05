@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api.php
+Disallow: /data/
+
+Sitemap: https://pandou.salutalex.fr/sitemap.xml

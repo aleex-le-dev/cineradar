@@ -4,7 +4,46 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0c">
-  <title>CinéRadar</title>
+  <title>CinéRadar : recommandations de films et séries selon ta liste</title>
+  <meta name="description" content="Ajoute les films et séries que tu aimes, CinéRadar te trouve instantanément les mieux notés qui leur ressemblent. Plateformes de streaming, bandes-annonces, import Netflix. Gratuit.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://pandou.salutalex.fr/">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="CinéRadar">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="CinéRadar">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:url" content="https://pandou.salutalex.fr/">
+  <meta property="og:title" content="CinéRadar : trouve ton prochain film ou ta prochaine série">
+  <meta property="og:description" content="Ajoute ce que tu aimes, CinéRadar te propose les mieux notés qui leur ressemblent, avec où les regarder.">
+  <meta property="og:image" content="https://pandou.salutalex.fr/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="CinéRadar, recommandations de films et séries">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CinéRadar : trouve ton prochain film ou ta prochaine série">
+  <meta name="twitter:description" content="Ajoute ce que tu aimes, CinéRadar te propose les mieux notés qui leur ressemblent.">
+  <meta name="twitter:image" content="https://pandou.salutalex.fr/og-image.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "CinéRadar",
+    "url": "https://pandou.salutalex.fr/",
+    "description": "Recommandations de films et séries basées sur ta liste, triées par les mieux notés, avec les plateformes de streaming disponibles en France.",
+    "applicationCategory": "EntertainmentApplication",
+    "operatingSystem": "Tous (navigateur web)",
+    "inLanguage": "fr-FR",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+    "author": { "@type": "Person", "name": "boudou" }
+  }
+  </script>
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
@@ -22,18 +61,36 @@
       <div id="userMenu" class="user-menu" hidden>
         <div class="who"></div>
         <button id="logoutBtn" class="btn ghost">Se déconnecter</button>
+        <div class="menu-links">
+          <button id="exportBtn" class="text-btn">Télécharger mes données</button>
+          <button id="deleteBtn" class="text-btn danger">Supprimer mon compte</button>
+          <a href="confidentialite.html">Confidentialité</a>
+        </div>
       </div>
     </div>
   </header>
 
   <section id="auth" class="auth">
     <div class="auth-box">
-      <div class="brand big">ciné<span>radar</span></div>
+      <h1 class="brand big" aria-label="CinéRadar">ciné<span>radar</span></h1>
       <p class="auth-tag">Ajoute les films et séries que tu aimes.<br>On te trouve les mieux notés qui leur ressemblent.</p>
       <div id="gBtn" class="g-btn"></div>
       <p id="authError" class="error" hidden></p>
+      <noscript><p class="error">CinéRadar a besoin de JavaScript pour fonctionner.</p></noscript>
       <p class="muted small">Ta liste est enregistrée sur ton compte et te suit sur tous tes appareils.</p>
+      <ul class="auth-points">
+        <li>Recommandations de films et séries triées par note</li>
+        <li>Où regarder en France : Netflix, Prime Video, Disney+, Canal+…</li>
+        <li>Bandes-annonces, acteurs, filtre « histoire vraie »</li>
+        <li>Import de ton historique Netflix</li>
+      </ul>
+      <p class="muted small consent">En te connectant, tu acceptes les <a href="conditions.html">conditions d'utilisation</a> et la <a href="confidentialite.html">politique de confidentialité</a>.</p>
       <p class="love">Fait par amour pour Pandou <span aria-label="cœur">❤️</span></p>
+      <nav class="legal-links" aria-label="Informations légales">
+        <a href="mentions-legales.html">Mentions légales</a>
+        <a href="confidentialite.html">Confidentialité</a>
+        <a href="conditions.html">Conditions</a>
+      </nav>
     </div>
   </section>
 
@@ -90,7 +147,12 @@
     </section>
 
     <p class="love">Fait par amour pour Pandou <span aria-label="cœur">❤️</span></p>
-    <p class="credit">Données fournies par TMDB. Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.</p>
+    <p class="credit">Données fournies par TMDB. Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB. Plateformes de streaming : JustWatch.</p>
+    <nav class="legal-links" aria-label="Informations légales">
+      <a href="mentions-legales.html">Mentions légales</a>
+      <a href="confidentialite.html">Confidentialité</a>
+      <a href="conditions.html">Conditions</a>
+    </nav>
   </main>
 
   <nav class="tabs" aria-label="Catégorie">

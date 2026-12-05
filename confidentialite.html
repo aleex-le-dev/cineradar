@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0c">
+  <title>Politique de confidentialité | CinéRadar</title>
+  <meta name="description" content="Politique de confidentialité de CinéRadar : données collectées, cookie, durée de conservation, services tiers et exercice de tes droits RGPD.">
+  <link rel="canonical" href="https://pandou.salutalex.fr/confidentialite.html">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="legal.css">
+</head>
+<body>
+  <div class="page">
+    <header class="top">
+      <a class="brand" href="./">ciné<span>radar</span></a>
+      <a class="back" href="./">← Retour au site</a>
+    </header>
+
+    <main>
+      <h1>Politique de confidentialité</h1>
+      <p class="updated">Dernière mise à jour : 5 décembre 2026</p>
+
+      <div class="card" style="margin-top:20px">
+        <p><strong>En bref :</strong> CinéRadar garde uniquement ta liste de films et séries, rattachée à ton compte Google. Pas de publicité, pas de mesure d'audience, pas de revente de données. Tu peux télécharger ou supprimer tes données à tout moment depuis le menu de ton compte.</p>
+      </div>
+
+      <h2>1. Responsable du traitement</h2>
+      <p>Le responsable du traitement est l'éditeur du site, <strong>boudou</strong> (voir les <a href="mentions-legales.html">mentions légales</a>). Pour toute question sur tes données : <a href="mailto:alexandre.janacek@gmail.com">alexandre.janacek@gmail.com</a>.</p>
+
+      <h2>2. Données traitées</h2>
+      <h3>Compte (connexion avec Google)</h3>
+      <p>Quand tu te connectes, Google transmet au site ton <strong>identifiant de compte Google</strong>, ton <strong>nom</strong>, ton <strong>adresse e-mail</strong> et l'adresse de ta <strong>photo de profil</strong>. Ces informations servent uniquement à t'identifier et à afficher ton compte. Elles sont conservées <strong>uniquement dans le cookie de session de ton appareil</strong> (voir section 5) : aucune base d'utilisateurs n'est tenue sur le serveur.</p>
+
+      <h3>Ta liste</h3>
+      <p>Les films et séries que tu ajoutes (identifiant TMDB, titre, année, affiche, note, résumé, genres, statut « Vu » ou « À voir », mention d'un import Netflix) sont enregistrés sur le serveur, dans un fichier nommé à partir d'une empreinte chiffrée de ton identifiant Google. Ce fichier ne contient ni ton nom ni ton e-mail.</p>
+
+      <h3>Import Netflix</h3>
+      <p>Le fichier CSV de ton historique Netflix est lu <strong>directement dans ton navigateur</strong> : il n'est jamais envoyé au serveur. Seuls les titres reconnus sont ajoutés à ta liste. Pour les reconnaître, les titres sont recherchés sur l'API TMDB.</p>
+
+      <h3>Journaux techniques</h3>
+      <p>Comme tout hébergeur, PulseHeberg enregistre des journaux de connexion (adresse IP, date, page demandée, navigateur). Ils servent à la sécurité du service et sont conservés selon les obligations légales de l'hébergeur (au plus un an).</p>
+
+      <h2>3. Finalités et bases légales</h2>
+      <div class="table-wrap">
+        <table>
+          <tr><th>Finalité</th><th>Base légale (RGPD, art. 6)</th></tr>
+          <tr><td>Créer ton compte et enregistrer ta liste sur tous tes appareils</td><td>Exécution du service que tu demandes (contrat, 6.1.b)</td></tr>
+          <tr><td>Te proposer des recommandations à partir de ta liste</td><td>Exécution du service (6.1.b)</td></tr>
+          <tr><td>Sécuriser le site (session signée, journaux techniques)</td><td>Intérêt légitime (6.1.f) et obligation légale de l'hébergeur (6.1.c)</td></tr>
+        </table>
+      </div>
+      <p style="margin-top:10px">Aucune décision automatisée ayant un effet juridique n'est prise. Les recommandations sont de simples suggestions de films et séries.</p>
+
+      <h2>4. Durée de conservation</h2>
+      <ul>
+        <li><strong>Ta liste</strong> : tant que tu utilises le service. Elle est supprimée immédiatement si tu supprimes ton compte, et automatiquement après <strong>3 ans sans connexion</strong>.</li>
+        <li><strong>Cookie de session</strong> : 30 jours, ou jusqu'à ta déconnexion.</li>
+        <li><strong>Cache local du navigateur</strong> : de quelques heures à 30 jours. Tu peux l'effacer à tout moment depuis les réglages de ton navigateur.</li>
+      </ul>
+
+      <h2>5. Cookie et stockage local</h2>
+      <p>CinéRadar utilise <strong>un seul cookie</strong>, strictement nécessaire au fonctionnement du service. Il est donc exempté de consentement, conformément à l'article 82 de la loi Informatique et Libertés et aux recommandations de la CNIL. Aucun cookie publicitaire ni de mesure d'audience n'est utilisé.</p>
+      <div class="table-wrap">
+        <table>
+          <tr><th>Nom</th><th>Rôle</th><th>Durée</th></tr>
+          <tr><td><code>cr_auth</code></td><td>Te garder connecté. Contient ton identifiant Google, ton nom, ton e-mail et ta photo, signés pour empêcher toute falsification. Inaccessible aux scripts (HttpOnly) et envoyé uniquement en HTTPS.</td><td>30 jours</td></tr>
+        </table>
+      </div>
+      <p style="margin-top:10px">Le <strong>stockage local</strong> de ton navigateur (localStorage et cache hors ligne) garde des copies temporaires des réponses TMDB, des affiches et ton choix du filtre « Sans animés ». Le but est que le site s'affiche plus vite. Ces données restent sur ton appareil et ne sont pas transmises au serveur.</p>
+
+      <h2>6. Services tiers</h2>
+      <p>Pour fonctionner, ton navigateur contacte directement les services suivants. Ils reçoivent alors ton adresse IP et les informations techniques habituelles. Certains peuvent traiter ces données hors de l'Union européenne, selon leurs propres politiques :</p>
+      <div class="table-wrap">
+        <table>
+          <tr><th>Service</th><th>Pourquoi</th><th>Politique</th></tr>
+          <tr><td>Google (Sign-In)</td><td>Connexion à ton compte, et vérification du jeton de connexion par le serveur</td><td><a href="https://policies.google.com/privacy?hl=fr" target="_blank" rel="noopener">Google</a></td></tr>
+          <tr><td>TMDB</td><td>Informations, affiches et recherches de films et séries</td><td><a href="https://www.themoviedb.org/privacy-policy" target="_blank" rel="noopener">TMDB</a></td></tr>
+          <tr><td>YouTube (youtube-nocookie.com)</td><td>Bandes-annonces : miniature affichée dans la fiche, vidéo chargée seulement quand tu cliques sur lecture</td><td><a href="https://policies.google.com/privacy?hl=fr" target="_blank" rel="noopener">Google</a></td></tr>
+          <tr><td>JustWatch (via TMDB)</td><td>Plateformes où regarder un titre en France</td><td><a href="https://www.justwatch.com/fr/politique-de-confidentialite" target="_blank" rel="noopener">JustWatch</a></td></tr>
+          <tr><td>PulseHeberg</td><td>Hébergement du site et de ta liste, en France</td><td><a href="https://pulseheberg.com/fr/company/legal-notice" target="_blank" rel="noopener">PulseHeberg</a></td></tr>
+        </table>
+      </div>
+      <p style="margin-top:10px">Tes données ne sont ni vendues, ni louées, ni partagées à des fins commerciales.</p>
+
+      <h2>7. Tes droits</h2>
+      <p>Conformément au RGPD et à la loi Informatique et Libertés, tu disposes des droits suivants : accès, rectification, effacement, limitation, opposition et portabilité de tes données. Tu peux aussi définir des directives sur leur sort après ton décès.</p>
+      <ul>
+        <li><strong>Accès et portabilité</strong> : menu du compte → « Télécharger mes données » (fichier JSON).</li>
+        <li><strong>Rectification</strong> : modifie ou retire directement les titres de ta liste.</li>
+        <li><strong>Effacement</strong> : menu du compte → « Supprimer mon compte » (suppression immédiate et définitive).</li>
+        <li>Pour toute autre demande : <a href="mailto:alexandre.janacek@gmail.com">alexandre.janacek@gmail.com</a>. Une réponse te sera apportée sous un mois.</li>
+      </ul>
+      <p>Tu peux aussi retirer l'accès de CinéRadar à ton compte Google depuis <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">myaccount.google.com/connections</a>.</p>
+      <p>Si tu estimes que tes droits ne sont pas respectés, tu peux adresser une réclamation à la <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> (3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07).</p>
+
+      <h2>8. Sécurité</h2>
+      <p>Le site est servi uniquement en HTTPS. La session est signée cryptographiquement, et les requêtes venant d'autres sites sont bloquées. Les fichiers de listes ne sont pas accessibles depuis le web.</p>
+
+      <h2>9. Mineurs</h2>
+      <p>Le service s'adresse aux personnes ayant au moins 15 ans, âge à partir duquel un mineur peut consentir seul au traitement de ses données en France. En dessous, l'accord d'un titulaire de l'autorité parentale est nécessaire.</p>
+
+      <h2>10. Modifications</h2>
+      <p>Cette politique peut évoluer. La date de dernière mise à jour figure en haut de la page.</p>
+    </main>
+
+    <footer>
+      <p>Fait par amour pour Pandou ❤️</p>
+      <nav aria-label="Informations légales">
+        <a href="mentions-legales.html">Mentions légales</a>
+        <a href="confidentialite.html" aria-current="page">Confidentialité</a>
+        <a href="conditions.html">Conditions</a>
+      </nav>
+    </footer>
+  </div>
+</body>
+</html>

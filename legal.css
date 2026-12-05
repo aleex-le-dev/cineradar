@@ -1,0 +1,43 @@
+/* Pages légales CinéRadar */
+:root {
+  --bg: #0a0a0c;
+  --surface: #151519;
+  --line: #ffffff14;
+  --text: #f3f3f6;
+  --muted: #8b8b96;
+  --accent: #ff4d5a;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  background: radial-gradient(120% 40% at 50% 0%, #ff4d5a14, transparent 60%), var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.65;
+}
+.page { max-width: 760px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 20px 60px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 36px; }
+.brand { font-weight: 800; font-size: 24px; letter-spacing: -.05em; color: var(--text); text-decoration: none; }
+.brand span { color: var(--accent); }
+.back { font-size: 13px; font-weight: 600; color: var(--accent); background: #ff4d5a18; padding: 7px 14px; border-radius: 999px; text-decoration: none; }
+.back:hover { background: #ff4d5a30; }
+h1 { font-size: 30px; letter-spacing: -.03em; line-height: 1.2; }
+.updated { color: var(--muted); font-size: 13px; margin-top: 6px; }
+h2 { font-size: 18px; margin: 34px 0 10px; letter-spacing: -.01em; }
+h3 { font-size: 15px; margin: 18px 0 6px; }
+p, li { color: #cfcfd6; font-size: 15px; }
+p + p { margin-top: 10px; }
+ul { padding-left: 20px; margin: 8px 0; display: grid; gap: 6px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+strong { color: var(--text); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-top: 12px; }
+.card p { margin: 0; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); color: #cfcfd6; }
+th { color: var(--text); font-weight: 600; }
+.table-wrap { overflow-x: auto; }
+footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; font-size: 13px; color: var(--muted); }
+footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin-top: 10px; }
+footer nav a { color: var(--muted); }
+footer nav a[aria-current] { color: var(--text); }

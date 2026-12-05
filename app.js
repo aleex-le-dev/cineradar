@@ -1265,6 +1265,37 @@ document.addEventListener('click', (e) => {
 });
 $('#logoutBtn').addEventListener('click', logout);
 
+// RGPD : télécharger toutes ses données (fichier JSON)
+$('#exportBtn').addEventListener('click', async () => {
+  el.userMenu.hidden = true;
+  try {
+    const data = await api('export');
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-mes-donnees.json' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) {
+    toast(err.message || 'Téléchargement impossible');
+  }
+});
+
+// RGPD : supprimer définitivement son compte et sa liste
+$('#deleteBtn').addEventListener('click', async () => {
+  el.userMenu.hidden = true;
+  if (!confirm('Supprimer définitivement ton compte CinéRadar et toute ta liste ? Cette action est irréversible.')) return;
+  try {
+    await api('delete', {});
+    window.google?.accounts?.id?.disableAutoSelect();
+    try { localStorage.clear(); } catch { /* rien à nettoyer */ }
+    showLogin();
+    toast('Compte supprimé');
+  } catch (err) {
+    toast(err.message || 'Suppression impossible');
+  }
+});
+
 // ---------- Démarrage ----------
 // Noms des catégories en français (films + séries)
 let genresLoaded = false;

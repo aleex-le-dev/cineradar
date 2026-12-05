@@ -1,6 +1,6 @@
 <?php
 // CinéRadar — mini API : connexion Google + une liste par compte.
-// Actions : config, me, login, logout, lists, save   (api.php?action=…)
+// Actions : config, me, login, logout, lists, save, export, delete   (api.php?action=…)
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
@@ -112,6 +112,16 @@ function saveLists(string $file, mixed $lists): array {
     return $clean;
 }
 
+// RGPD : les comptes inactifs depuis 3 ans sont supprimés (vérifié de temps en temps)
+const INACTIVE_DAYS = 3 * 365;
+function purgeInactive(): void {
+    if (random_int(1, 50) !== 1 || !is_dir(DATA_DIR)) return;
+    $limit = time() - INACTIVE_DAYS * 86400;
+    foreach (glob(DATA_DIR . '/*.php') ?: [] as $f) {
+        if (basename($f) !== 'index.php' && filemtime($f) < $limit) @unlink($f);
+    }
+}
+
 // ---------- Vérification du jeton Google ----------
 function verifyGoogle(string $credential, string $clientId): array {
     $ch = curl_init('https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode($credential));
@@ -161,11 +171,33 @@ switch ("$method $action") {
 
     case 'GET lists':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
-        out(loadLists(dataFile($user, $SECRET)));
+        $file = dataFile($user, $SECRET);
+        if (is_file($file)) @touch($file); // date de dernière activité (durée de conservation)
+        purgeInactive();
+        out(loadLists($file));
 
     case 'POST save':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
         out(['ok' => true, 'count' => array_map('count', saveLists(dataFile($user, $SECRET), $body['lists'] ?? null))]);
+
+    // RGPD : droit d'accès / portabilité (toutes les données détenues sur le compte)
+    case 'GET export':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        header('Content-Disposition: attachment; filename="cineradar-mes-donnees.json"');
+        out([
+            'service' => 'CinéRadar — https://pandou.salutalex.fr',
+            'exporte_le' => date('c'),
+            'compte' => publicUser($user),
+            'listes' => loadLists(dataFile($user, $SECRET)),
+        ]);
+
+    // RGPD : droit à l'effacement (supprime la liste et ferme la session)
+    case 'POST delete':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $file = dataFile($user, $SECRET);
+        if (is_file($file) && !unlink($file)) fail('Suppression impossible', 500);
+        setAuthCookie('', time() - 3600);
+        out(['ok' => true]);
 
     default:
         fail('Action inconnue', 404);
