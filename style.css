@@ -871,7 +871,7 @@ body.locked .tabs, body.locked .search-wrap { visibility: hidden; }
 }
 .pick-hint { font-size: 12px; margin: -6px 0 10px; }
 /* place pour le contour rouge du titre sélectionné dans la rangée */
-.rail { padding-top: 4px; }
+.rail { padding-top: 10px; padding-bottom: 8px; margin-top: -6px; } /* survol (-3px) + contour (4,5px) sans être coupé */
 
 .mini-grid {
   display: grid;
