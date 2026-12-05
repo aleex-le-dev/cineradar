@@ -32,7 +32,7 @@
 
       <h2>2. Données traitées</h2>
       <h3>Compte (connexion avec Google)</h3>
-      <p>Quand tu te connectes, Google transmet au site ton <strong>identifiant de compte Google</strong>, ton <strong>nom</strong>, ton <strong>adresse e-mail</strong> et l'adresse de ta <strong>photo de profil</strong>. Ces informations servent uniquement à t'identifier et à afficher ton compte. Elles sont conservées <strong>uniquement dans le cookie de session de ton appareil</strong> (voir section 5) : aucune base d'utilisateurs n'est tenue sur le serveur.</p>
+      <p>Quand tu te connectes, Google transmet au site ton <strong>identifiant de compte Google</strong>, ton <strong>nom</strong>, ton <strong>adresse e-mail</strong> et l'adresse de ta <strong>photo de profil</strong>. Ces informations servent uniquement à t'identifier et à afficher ton compte. Elles sont conservées <strong>uniquement sur ton appareil</strong>, dans le cookie de session et le stockage local du navigateur (voir section 5) : aucune base d'utilisateurs n'est tenue sur le serveur.</p>
 
       <h3>Ta liste</h3>
       <p>Les films et séries que tu ajoutes (identifiant TMDB, titre, année, affiche, note, résumé, genres, statut « À voir », « Déjà vu » ou « À classer », mention d'un import Netflix) sont enregistrés sur le serveur, dans un fichier nommé à partir d'une empreinte chiffrée de ton identifiant Google. Ce fichier ne contient ni ton nom ni ton e-mail.</p>
@@ -69,7 +69,7 @@
           <tr><td><code>cr_auth</code></td><td>Te garder connecté. Contient ton identifiant Google, ton nom, ton e-mail et ta photo, signés pour empêcher toute falsification. Inaccessible aux scripts (HttpOnly) et envoyé uniquement en HTTPS.</td><td>30 jours après la dernière visite</td></tr>
         </table>
       </div>
-      <p style="margin-top:10px">Le <strong>stockage local</strong> de ton navigateur (localStorage et cache hors ligne) garde des copies temporaires des réponses TMDB, des affiches et ton choix du filtre « Sans animés ». Le but est que le site s'affiche plus vite. Ces données restent sur ton appareil et ne sont pas transmises au serveur.</p>
+      <p style="margin-top:10px">Le <strong>stockage local</strong> de ton navigateur (localStorage et cache hors ligne) garde des copies temporaires des réponses TMDB, des affiches, ton choix du filtre « Sans animés », ainsi qu'une copie de ta liste et de ton compte (nom, e-mail, photo) pour que l'appli s'affiche instantanément à l'ouverture. Cette copie est effacée quand tu te déconnectes. Le but est que le site s'affiche plus vite. Ces données restent sur ton appareil et ne sont pas transmises au serveur.</p>
 
       <h2>6. Services tiers</h2>
       <p>Pour fonctionner, ton navigateur contacte directement les services suivants. Ils reçoivent alors ton adresse IP et les informations techniques habituelles. Certains peuvent traiter ces données hors de l'Union européenne, selon leurs propres politiques :</p>

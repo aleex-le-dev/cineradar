@@ -1638,3 +1638,15 @@ body.deck-open .tabs, body.deck-open .search-wrap { visibility: hidden; }
 .ib-x:hover { background: var(--surface-2); color: var(--text); }
 body.locked .install-bar, body.deck-open .install-bar { display: none; }
 @media (max-width: 599px) { .install-bar { bottom: calc(74px + env(safe-area-inset-bottom)); } }
+
+/* Écran de démarrage (le temps de vérifier la session) */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  animation: fade .4s .3s var(--ease) both; /* invisible si la vérification est rapide */
+}
+.splash .brand { font-size: 44px; }

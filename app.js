@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 42;                    // affichée dans le menu du compte
+const APP_VERSION = 43;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -2143,7 +2143,15 @@ const serverSnap = { movie: new Map(), tv: new Map() };
 const sig = (i) => `${i.u || 0}|${i.status || ''}|${i.src || ''}|${(i.genres || []).join(',')}`;
 function snapServer(lists) {
   for (const t of ['movie', 'tv']) serverSnap[t] = new Map((lists[t] || []).map((i) => [i.id, sig(i)]));
+  // copie sur l'appareil : à la prochaine ouverture, l'appli s'affiche tout de suite avec
+  saveListsCache(lists);
 }
+const saveListsCache = debounce((lists) => {
+  if (!state.user) return;
+  store.set('listsCache', { movie: lists.movie || [], tv: lists.tv || [], cal: lists.cal || [...state.cal],
+    gone: lists.gone || { movie: [...state.gone.movie], tv: [...state.gone.tv] } });
+}, 500);
+let booting = true; // pendant la vérification de la session au chargement : pas d'envoi ni de relecture
 const changedItems = () => ({
   movie: state.lists.movie.filter((i) => serverSnap.movie.get(i.id) !== sig(i)),
   tv: state.lists.tv.filter((i) => serverSnap.tv.get(i.id) !== sig(i)),
@@ -2170,7 +2178,7 @@ function pushLists() {
 async function flushLists({ keepalive = false } = {}) {
   clearTimeout(pushTimer);
   pushTimer = null;
-  if (!state.user) return;
+  if (!state.user || booting) return; // au démarrage, enter() envoie la boîte d'envoi
   while (pushing) await pushing;
   if (!hasOutbox()) return;
   const seq = editSeq;
@@ -2224,7 +2232,7 @@ function adoptLists(lists) {
 
 // Relit la liste du serveur (modifications faites sur un autre appareil)
 async function pullLists() {
-  if (!state.user || pushing) return;
+  if (!state.user || pushing || booting) return;
   if (pushTimer || hasOutbox()) return flushLists(); // envoyer d'abord : le serveur renvoie la liste fusionnée
   const seq = editSeq;
   try {
@@ -2282,6 +2290,10 @@ function authError(msg) {
 }
 
 async function showLogin(error = '', withGoogle = true) {
+  booting = false;
+  hideSplash();
+  localStorage.removeItem('cineradar.me');
+  localStorage.removeItem('cineradar.listsCache');
   state.user = null;
   state.lists = { movie: [], tv: [] };
   renderUser();
@@ -2321,12 +2333,14 @@ async function enter(user) {
     return e.status === 401 ? showLogin() : showOffline();
   }
   state.user = user;
+  store.set('me', user); // affichage immédiat aux prochaines ouvertures
   // changements faits ici mais jamais arrivés au serveur (réseau coupé, appli fermée) : on les envoie d'abord
   const box = store.get(outboxKey(), null);
+  const seqBox = editSeq;
   if (box) {
     try {
       const res = await api('save', { lists: box.lists, removed: box.removed, cal: box.cal });
-      localStorage.removeItem('cineradar.' + outboxKey());
+      if (editSeq === seqBox) localStorage.removeItem('cineradar.' + outboxKey()); // sinon : nouveaux changements à envoyer
       lists = { ...lists, ...res.lists };
     } catch { /* on garde la boîte : nouvel essai à la prochaine modification ou ouverture */ }
   }
@@ -2352,9 +2366,12 @@ async function enter(user) {
   if (unclassified) pushLists();
 
   el.auth.hidden = true;
+  hideSplash();
   document.body.classList.remove('locked');
   renderUser();
-  startApp();
+  if (!appStarted) startApp(); else render();
+  booting = false;
+  if (hasOutbox()) flushLists(); // modifiés pendant le démarrage
   restoreNav();
   if (state.key) autoClassify();
   setTimeout(offerInstall, 4000); // proposition d'installer l'appli, sans gêner l'arrivée
@@ -2447,7 +2464,9 @@ async function loadGenres() {
   }
 }
 
+let appStarted = false;
 function startApp() {
+  appStarted = true;
   render();
   if (!state.key) return askKey();
   loadGenres();
@@ -2470,7 +2489,39 @@ async function backfillGenres() {
 }
 
 // Connexion Google obligatoire : rien n'est affiché tant qu'on n'est pas connecté
+// Affichage immédiat avec la dernière liste connue (et les changements pas encore envoyés),
+// pendant que le serveur confirme la session : plus de page d'accueil à chaque actualisation
+function startFromCache() {
+  const me = store.get('me', null);
+  const cache = store.get('listsCache', null);
+  if (!me?.email || !cache) return;
+  state.user = me;
+  const lists = { movie: [...(cache.movie || [])], tv: [...(cache.tv || [])] };
+  const box = store.get(outboxKey(), null);
+  if (box) for (const t of ['movie', 'tv']) {
+    for (const it of box.lists?.[t] || []) {
+      const i = lists[t].findIndex((x) => x.id === it.id);
+      if (i < 0) lists[t].push(it); else lists[t][i] = it;
+    }
+    const rm = box.removed?.[t] || {};
+    lists[t] = lists[t].filter((x) => !(x.id in rm) || (x.u || 0) > rm[x.id]);
+  }
+  for (const t of ['movie', 'tv']) serverSnap[t] = new Map((cache[t] || []).map((i) => [i.id, sig(i)]));
+  state.lists = lists;
+  state.cal = new Set(cache.cal || []);
+  for (const t of ['movie', 'tv']) state.gone[t] = new Set(cache.gone?.[t] || []);
+  el.auth.hidden = true;
+  hideSplash();
+  document.body.classList.remove('locked');
+  renderUser();
+  startApp();
+  restoreNav();
+}
+
+function hideSplash() { $('#splash')?.remove(); }
+
 async function boot() {
+  startFromCache();
   try {
     googleClientId = (await withRetry(() => api('config'))).clientId || '';
   } catch {
@@ -2504,6 +2555,12 @@ async function withRetry(fn) {
 
 // Serveur injoignable : on le dit, sans déconnecter ; nouvel essai au retour du réseau
 function showOffline() {
+  hideSplash();
+  if (state.user && appStarted) { // liste déjà affichée depuis l'appareil : on reste dessus
+    toast('Hors connexion : affichage de ta dernière liste');
+    addEventListener('online', () => location.reload(), { once: true });
+    return;
+  }
   el.auth.hidden = false;
   document.body.classList.add('locked');
   el.gBtn.innerHTML = '';
