@@ -305,18 +305,19 @@ function pushToAll(string $f, array &$p, array $v): int {
 function todayParis(): string { return (new DateTimeImmutable('now', new DateTimeZone(PUSH_TZ)))->format('Y-m-d'); }
 function todayNotification(array $p): array {
     if (($p['testAt'] ?? 0) > time() - 300) {
-        return ['title' => "🎬 Aujourd'hui : Film test", 'body' => 'Les notifications marchent ! Tu seras prévenu le jour des sorties de ta liste, vers 9 h.', 'url' => './?view=agenda'];
+        return ['title' => "🎬 Sortie aujourd'hui", 'body' => 'Film test — Saison 1 · Épisode 1 · Netflix', 'url' => './?view=agenda'];
     }
     $today = todayParis();
     $ev = array_values(array_filter($p['events'] ?? [], fn($e) => $e['d'] === $today));
     if (!$ev) return [];
+    // « Sortie aujourd'hui », puis : titre — saison · épisode · plateforme
+    $line = fn($e) => $e['t'] . ($e['l'] ? ' — ' . $e['l'] : '');
     if (count($ev) === 1) {
         $e = $ev[0];
-        return ['title' => "🎬 Aujourd'hui : " . $e['t'], 'body' => $e['l'] ?: 'Sortie du jour', 'url' => './?view=agenda',
+        return ['title' => "🎬 Sortie aujourd'hui", 'body' => $line($e), 'url' => './?view=agenda',
             'image' => $e['p'] ? 'https://image.tmdb.org/t/p/w500' . $e['p'] : ''];
     }
-    $names = array_map(fn($e) => $e['t'] . ($e['l'] ? ' (' . $e['l'] . ')' : ''), $ev);
-    return ['title' => '🎬 ' . count($ev) . " sorties aujourd'hui", 'body' => implode(' · ', $names), 'url' => './?view=agenda'];
+    return ['title' => '🎬 ' . count($ev) . " sorties aujourd'hui", 'body' => implode("\n", array_map($line, $ev)), 'url' => './?view=agenda'];
 }
 
 // Tâche planifiée (Plesk) : https://…/api.php?action=cron&key=… chaque jour vers 9 h

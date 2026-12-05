@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 50;                    // affichée dans le menu du compte
+const APP_VERSION = 51;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -2789,6 +2789,17 @@ async function initPush() {
   if (pushSupported()) {
     try { pushSub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); } catch { pushSub = null; }
     if (pushSub && Notification.permission !== 'granted') pushSub = null;
+    // notifications activées par défaut : déjà autorisées → abonnement direct ; sinon on demande
+    // au premier toucher dans l'appli (le navigateur exige un geste), une seule fois par appareil
+    if (!pushSub && Notification.permission === 'granted') return enablePush({ quiet: true });
+    if (!pushSub && Notification.permission === 'default' && !store.get('pushAsked', false)) {
+      const ask = () => {
+        document.removeEventListener('click', ask, true);
+        store.set('pushAsked', true);
+        enablePush();
+      };
+      document.addEventListener('click', ask, true);
+    }
     if (pushSub) {
       // au cas où le serveur l'aurait oublié (ou refusé avant une correction)
       api('push-sub', { sub: pushSub.toJSON() }).catch((e) => toast(`Notifications : ${e.message}`));
@@ -2798,56 +2809,56 @@ async function initPush() {
   renderNotifBox();
 }
 
-async function enablePush() {
+async function enablePush({ quiet = false } = {}) {
   try {
-    if (await Notification.requestPermission() !== 'granted') {
-      renderNotifBox();
-      return toast('Notifications refusées : autorise-les dans les réglages du navigateur');
-    }
+    if (await Notification.requestPermission() !== 'granted') return renderNotifBox();
     const reg = await navigator.serviceWorker.ready;
     pushSub = await reg.pushManager.getSubscription()
       || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(vapidPub) });
     await api('push-sub', { sub: pushSub.toJSON() });
     agendaEvents();
     syncPushEvents(true);
-    toast('C’est activé : notification le jour des sorties, vers 9 h');
+    if (!quiet) toast('Notifications activées : tu seras prévenu le jour des sorties, vers 9 h');
   } catch (e) {
     // abonnement créé par le navigateur mais refusé par le serveur : on le retire pour repartir proprement
     try { await pushSub?.unsubscribe(); } catch { /* rien */ }
     pushSub = null;
-    toast(`Impossible d’activer les notifications : ${e.message || 'erreur inconnue'}`);
+    if (!quiet) toast(`Impossible d’activer les notifications : ${e.message || 'erreur inconnue'}`);
   }
   renderNotifBox();
 }
 
-async function disablePush() {
-  const sub = pushSub;
-  pushSub = null;
-  renderNotifBox();
-  try {
-    await api('push-unsub', { endpoint: sub?.endpoint || '' });
-    await sub?.unsubscribe();
-  } catch { /* rien */ }
-  localStorage.removeItem('cineradar.pushSig');
-  toast('Notifications désactivées');
+// les prochaines sorties de la liste (4 mois), envoyées au serveur quand elles changent.
+// Texte de la notification : saison, épisode et plateforme en clair.
+function notifLabel(e) {
+  switch (e.kind) {
+    case 'episode':  return `Saison ${e.season} · Épisode ${e.ep}`;
+    case 'season':   return `Saison ${e.season} · Épisode 1`;
+    case 'premiere': return 'Nouvelle série · Saison 1 · Épisode 1';
+    case 'cinema':   return 'Au cinéma';
+    case 'vod':      return 'En streaming';
+    default:         return 'Sortie';
+  }
 }
-
-// les prochaines sorties de la liste (4 mois), envoyées au serveur quand elles changent
-function pushEventsList() {
-  return agendaEvents()
-    .filter((e) => e.date && e.kind !== 'waiting' && (parseDay(e.date) - today0()) / 86400000 <= 120)
-    .map((e) => {
-      const { tag, what } = agendaLabel(e);
-      const l = ['cinema', 'vod', 'film'].includes(e.kind) ? `${tag} ${what}` : [tag, what].filter(Boolean).join(' · ');
-      return { d: e.date.slice(0, 10), t: e.item.title, l, p: e.item.poster || '' };
-    });
+async function pushEventsList() {
+  const events = agendaEvents()
+    .filter((e) => e.date && e.kind !== 'waiting' && (parseDay(e.date) - today0()) / 86400000 <= 120);
+  return Promise.all(events.map(async (e) => {
+    let where = e.net || '';
+    if (!where && e.type === 'movie' && e.kind !== 'cinema') {
+      // film en streaming : plateforme d'abonnement en France (si TMDB la connaît déjà)
+      const p = await withTimeout(getProviders('movie', e.item.id), 4000);
+      where = [...new Set((p?.flatrate || []).map((x) => x.provider_name))].slice(0, 2).join(', ');
+    }
+    return { d: e.date.slice(0, 10), t: e.item.title, l: [notifLabel(e), where].filter(Boolean).join(' · '), p: e.item.poster || '' };
+  }));
 }
-const pushEventsNow = (force) => {
+const pushEventsNow = async (force) => {
   if (!pushSub || !state.user) return;
-  const events = pushEventsList();
+  const events = await pushEventsList();
   const sig = JSON.stringify(events);
-  if (!force && sig === store.get('pushSig', '')) return;
-  api('push-events', { events }).then(() => store.set('pushSig', sig)).catch(() => {});
+  if (!force && sig === store.get('pushSig2', '')) return;
+  api('push-events', { events }).then(() => store.set('pushSig2', sig)).catch(() => {});
 };
 const syncPushEventsSoon = debounce(() => pushEventsNow(false), 3000);
 function syncPushEvents(force = false) { if (force) setTimeout(() => pushEventsNow(true), 3000); else syncPushEventsSoon(); }
@@ -2862,16 +2873,9 @@ function renderNotifBox() {
     }
   } else if (Notification.permission === 'denied') {
     html = '<p class="notif-hint">🔕 Notifications bloquées pour ce site : autorise-les dans les réglages du navigateur pour être prévenu le jour des sorties.</p>';
-  } else {
-    const on = !!pushSub;
-    html = `<label class="toggle notif-toggle">
-        <input type="checkbox" id="pushToggle" ${on ? 'checked' : ''}>
-        <span class="box"></span>
-        🔔 Me prévenir le jour de la sortie, vers 9 h
-      </label>`;
-    if (on) {
-      const d = today0();
-      html += `
+  } else if (pushSub) {
+    const d = today0();
+    html = `
         <div class="ag-row ag-test" data-push-test role="button" tabindex="0">
           <div class="ag-date"><b>${d.getDate()}</b><span>${DAY_FMT.format(d).replace('.', '')}</span></div>
           <div class="ag-thumb ag-test-thumb" aria-hidden="true">🎬</div>
@@ -2881,15 +2885,11 @@ function renderNotifBox() {
             <div class="ag-sub">Touche ici : notification dans 15 s, ferme l’appli pour vérifier</div>
           </div>
         </div>`;
-    }
   }
   box.hidden = !html;
   setHTML(box, html);
 }
 
-$('#notifBox').addEventListener('change', (e) => {
-  if (e.target.id === 'pushToggle') e.target.checked ? enablePush() : disablePush();
-});
 $('#notifBox').addEventListener('click', (e) => {
   if (!e.target.closest('[data-push-test]')) return;
   // keepalive : l'envoi part même si l'appli est fermée juste après
