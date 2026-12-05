@@ -964,8 +964,8 @@ button, a, label, .card { touch-action: manipulation; }
 .list-filter { margin-bottom: 6px; }
 .status-toggle {
   position: absolute;
-  left: 5px;
-  right: 5px;
+  left: 50%;
+  transform: translateX(-50%); /* compact et centré */
   bottom: 5px;
   display: flex;
   padding: 2px;
