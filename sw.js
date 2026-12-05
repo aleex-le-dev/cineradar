@@ -3,7 +3,7 @@
 //  - réponses de l'API TMDB : affichage immédiat du cache puis mise à jour en arrière-plan, 600 max
 //  - fichiers du site : réseau d'abord (les mises à jour s'affichent tout de suite), cache si hors ligne
 //  - api.php (compte, listes) et connexion Google : jamais mis en cache
-const VERSION = 'v51';
+const VERSION = 'v52';
 // affiches et réponses TMDB : caches gardés d'une version à l'autre (rien à recharger après une mise à jour)
 const IMG_CACHE = 'cr-img';
 const API_CACHE = 'cr-api';

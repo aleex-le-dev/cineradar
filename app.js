@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 51;                    // affichée dans le menu du compte
+const APP_VERSION = 52;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -2873,30 +2873,11 @@ function renderNotifBox() {
     }
   } else if (Notification.permission === 'denied') {
     html = '<p class="notif-hint">🔕 Notifications bloquées pour ce site : autorise-les dans les réglages du navigateur pour être prévenu le jour des sorties.</p>';
-  } else if (pushSub) {
-    const d = today0();
-    html = `
-        <div class="ag-row ag-test" data-push-test role="button" tabindex="0">
-          <div class="ag-date"><b>${d.getDate()}</b><span>${DAY_FMT.format(d).replace('.', '')}</span></div>
-          <div class="ag-thumb ag-test-thumb" aria-hidden="true">🎬</div>
-          <div class="ag-meta">
-            <div class="ag-title">Film test</div>
-            <div class="ag-what"><span class="ag-tag cinema">Sort aujourd'hui</span>test des notifications</div>
-            <div class="ag-sub">Touche ici : notification dans 15 s, ferme l’appli pour vérifier</div>
-          </div>
-        </div>`;
   }
   box.hidden = !html;
   setHTML(box, html);
 }
 
-$('#notifBox').addEventListener('click', (e) => {
-  if (!e.target.closest('[data-push-test]')) return;
-  // keepalive : l'envoi part même si l'appli est fermée juste après
-  api('push-test', { delay: 15 }, { keepalive: true })
-    .then(() => toast('Notification dans 15 s : tu peux fermer l’appli'))
-    .catch((e) => toast(`Envoi impossible : ${e.message || 'réessaie'}`));
-});
 
 // ---------- Cache hors ligne (images et réponses TMDB) ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
