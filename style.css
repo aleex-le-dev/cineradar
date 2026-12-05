@@ -1166,6 +1166,7 @@ button, a, label, .card { touch-action: manipulation; }
   transition: background .2s, color .2s;
 }
 .ag-cal:hover, .ag-cal:active { background: var(--surface-2); color: var(--text); }
+.ag-cal.done { color: var(--accent); }
 .ag-row { padding-right: 6px; }
 
 /* ---------- Tri des recommandations : Note | Recommandation ---------- */

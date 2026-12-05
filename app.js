@@ -17,6 +17,7 @@ const ICON = {
   x:     '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   clock: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   cal:   '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 12.5v5M9.5 15h5"/></svg>',
+  calDone: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>',
   eye:   '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
 };
 
@@ -51,6 +52,7 @@ const state = {
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
   removed: { movie: {}, tv: {} }, // titres retirés pas encore envoyés au serveur : id -> date (ms)
+  cal: new Set(),                 // évènements déjà ajoutés à Google Agenda : "tv:123:2026-12-06"
 };
 
 // ---------- DOM ----------
@@ -1128,7 +1130,9 @@ function agendaRow(e) {
         <div class="ag-what"><span class="ag-tag ${e.kind}">${esc(tag)}</span>${esc(what)}</div>
         <div class="ag-sub">${[e.type === 'tv' ? 'Série' : 'Film', e.foryou && e.item.vote ? `★ ${e.item.vote.toFixed(1)}` : '', e.net, e.date ? relDay(e.date) : 'date à confirmer'].filter(Boolean).map(esc).join(' · ')}</div>
       </div>
-      ${e.date ? `<span class="ag-cal" data-gcal="${k(e.item.id, e.type)}" role="button" aria-label="Ajouter à Google Agenda" title="Ajouter à Google Agenda">${ICON.cal}</span>` : ''}
+      ${e.date ? (state.cal.has(calKey(e))
+        ? `<span class="ag-cal done" data-gcal="${k(e.item.id, e.type)}" role="button" aria-label="Déjà dans Google Agenda" title="Déjà dans Google Agenda">${ICON.calDone}</span>`
+        : `<span class="ag-cal" data-gcal="${k(e.item.id, e.type)}" role="button" aria-label="Ajouter à Google Agenda" title="Ajouter à Google Agenda">${ICON.cal}</span>`) : ''}
       ${e.foryou ? `<span class="ag-add" data-add="${e.item.id}" data-type="${e.type}" role="button" aria-label="Ajouter à ma liste">${ICON.plus}</span>` : ''}
     </div>`;
 }
@@ -1316,8 +1320,12 @@ function eventLines(e, info) {
 
 // Google Agenda : formulaire d'évènement pré-rempli (Google n'affiche pas d'image dans un évènement :
 // l'affiche est donnée en lien)
+const calKey = (e) => `${e.type}:${e.item.id}:${e.date}`;
+
 async function addToGoogleCalendar(e) {
   if (!e?.date) return;
+  // Google ne dit pas si l'évènement a été enregistré : on le marque dès son ouverture (synchronisé sur le compte)
+  if (!state.cal.has(calKey(e))) { state.cal.add(calKey(e)); saveLists(); render(); }
   const win = window.open('', '_blank'); // ouvert tout de suite (sinon bloqué comme pop-up), rempli ensuite
   if (win) win.document.write('<p style="font:16px system-ui;padding:24px;color:#555">Préparation de l’évènement…</p>');
   const L = eventLines(e, await eventInfo(e));
@@ -1683,7 +1691,7 @@ async function flushLists({ keepalive = false } = {}) {
   const seq = editSeq;
   const removed = state.removed;
   state.removed = { movie: {}, tv: {} };
-  const body = { lists: state.lists, removed };
+  const body = { lists: state.lists, removed, cal: [...state.cal] };
   // keepalive (envoi garanti à la fermeture de la page) est limité à 64 Ko
   const small = keepalive && JSON.stringify(body).length < 60000;
   pushing = (async () => {
@@ -1703,6 +1711,10 @@ async function flushLists({ keepalive = false } = {}) {
 
 // Remplace la liste locale par celle du serveur (sans redessiner si rien n'a changé)
 function adoptLists(lists) {
+  if (Array.isArray(lists.cal)) {
+    const cal = new Set(lists.cal);
+    if (cal.size !== state.cal.size || [...cal].some((x) => !state.cal.has(x))) { state.cal = cal; render(); }
+  }
   const next = { movie: lists.movie || [], tv: lists.tv || [] };
   if (JSON.stringify(next) === JSON.stringify(state.lists)) return;
   state.lists = next;
@@ -1788,6 +1800,7 @@ async function enter(user) {
   }
   state.user = user;
   state.lists = { movie: lists.movie || [], tv: lists.tv || [] };
+  state.cal = new Set(lists.cal || []);
 
   // Première connexion : on reprend la liste créée sans compte sur cet appareil
   const local = store.get('lists', null);

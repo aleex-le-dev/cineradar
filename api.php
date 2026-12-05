@@ -95,18 +95,28 @@ function cleanItem(mixed $i): ?array {
     ];
 }
 
-const TOMBSTONE_DAYS = 180; // titres retirés : mémorisés pour que les autres appareils les retirent aussi
+const TOMBSTONE_DAYS = 180;
+
+// Évènements déjà ajoutés à Google Agenda ("tv:123:2026-12-06"), oubliés 60 jours après leur date
+function cleanCal(array $keys): array {
+    $min = date('Y-m-d', time() - 60 * 86400);
+    $ok = [];
+    foreach ($keys as $key) {
+        if (is_string($key) && preg_match('/^(movie|tv):\d{1,9}:(\d{4}-\d{2}-\d{2})$/', $key, $m) && $m[2] >= $min) $ok[$key] = true;
+    }
+    return array_slice(array_keys($ok), 0, 3000);
+} // titres retirés : mémorisés pour que les autres appareils les retirent aussi
 
 // Fusion titre par titre entre le serveur et un appareil : la modification la plus récente gagne.
 // Un appareil resté ouvert avec une ancienne liste ne peut donc plus écraser les changements faits ailleurs.
-function saveLists(string $file, mixed $lists, mixed $removed): array {
+function saveLists(string $file, mixed $lists, mixed $removed, mixed $cal = []): array {
     if (!is_array($lists)) fail('Liste invalide', 400);
     $lock = fopen($file . '.lock', 'c');
     if ($lock) flock($lock, LOCK_EX);
     try {
         $server = loadLists($file);
         $minTs = (int) (microtime(true) * 1000) - TOMBSTONE_DAYS * 86400000;
-        $out = ['del' => []];
+        $out = ['del' => [], 'cal' => cleanCal(array_merge($server['cal'] ?? [], is_array($cal) ? $cal : []))];
         foreach (['movie', 'tv'] as $type) {
             // titres retirés (serveur + appareil), en gardant la date la plus récente
             $del = [];
@@ -141,7 +151,7 @@ function saveLists(string $file, mixed $lists, mixed $removed): array {
         $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
         file_put_contents($tmp, GUARD . json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
         rename($tmp, $file); // écriture atomique
-        return ['movie' => $out['movie'], 'tv' => $out['tv']];
+        return ['movie' => $out['movie'], 'tv' => $out['tv'], 'cal' => $out['cal']];
     } finally {
         if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
     }
@@ -210,11 +220,11 @@ switch ("$method $action") {
         if (is_file($file)) @touch($file); // date de dernière activité (durée de conservation)
         purgeInactive();
         $l = loadLists($file);
-        out(['movie' => $l['movie'] ?? [], 'tv' => $l['tv'] ?? []]);
+        out(['movie' => $l['movie'] ?? [], 'tv' => $l['tv'] ?? [], 'cal' => $l['cal'] ?? []]);
 
     case 'POST save':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
-        $merged = saveLists(dataFile($user, $SECRET), $body['lists'] ?? null, $body['removed'] ?? []);
+        $merged = saveLists(dataFile($user, $SECRET), $body['lists'] ?? null, $body['removed'] ?? [], $body['cal'] ?? []);
         out(['ok' => true, 'lists' => $merged]);
 
     // RGPD : droit d'accès / portabilité (toutes les données détenues sur le compte)
