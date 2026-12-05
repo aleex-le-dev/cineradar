@@ -1220,3 +1220,10 @@ button, a, label, .card { touch-action: manipulation; }
 /* « À voir | Déjà vu » : toujours sur une ligne, plus serré sur les petites affiches */
 .status-toggle, .status-toggle .st { white-space: nowrap; }
 @media (max-width: 400px) { .status-toggle .st { padding: 0 5px; font-size: 10.5px; } }
+
+/* ---------- Fenêtre de confirmation ---------- */
+dialog.confirm { width: min(92vw, 380px); margin: auto; }
+dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }
+.confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.confirm-actions .btn { height: 46px; font-size: 15px; margin-top: 0; }
+.btn.danger { background: var(--accent); color: #fff; }

@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 20;                    // affichée dans le menu du compte
+const APP_VERSION = 21;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -1709,13 +1709,34 @@ el.keyForm.addEventListener('submit', async (e) => {
   startApp();
 });
 
+// ---------- Fenêtre de confirmation (remplace confirm() du navigateur) ----------
+function askConfirm({ title, text, ok }) {
+  const dlg = $('#confirmDialog');
+  $('#confirmTitle').textContent = title;
+  $('#confirmText').textContent = text;
+  $('#confirmOk').textContent = ok;
+  dlg.returnValue = '';
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
+    dlg.showModal();
+    dlg.querySelector('[value="cancel"]').focus(); // par sécurité, « Annuler » est le choix par défaut
+  });
+}
+// clic en dehors de la fenêtre = annuler
+$('#confirmDialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close('cancel'); });
+
 // ---------- Vider la liste ----------
-$('#clearList').addEventListener('click', () => {
+$('#clearList').addEventListener('click', async () => {
   const type = state.type;
   const n = state.lists[type].length;
   if (!n) return;
-  const what = type === 'movie' ? `tes ${n} film${n > 1 ? 's' : ''}` : `tes ${n} série${n > 1 ? 's' : ''}`;
-  if (!confirm(`Vider ta liste ? ${what[0].toUpperCase() + what.slice(1)} seront retirés.`)) return;
+  const what = type === 'movie' ? `${n} film${n > 1 ? 's' : ''}` : `${n} série${n > 1 ? 's' : ''}`;
+  const ok = await askConfirm({
+    title: type === 'movie' ? 'Vider ta liste de films ?' : 'Vider ta liste de séries ?',
+    text: `Tes ${what} seront ${type === 'movie' ? 'retirés' : 'retirées'} de ta liste. Tu pourras annuler pendant 5 secondes.`,
+    ok: 'Vider',
+  });
+  if (!ok || state.lists[type].length === 0) return;
   const now = Date.now();
   const removed = state.lists[type];
   for (const i of removed) state.removed[type][i.id] = now;
@@ -1981,7 +2002,12 @@ $('#exportBtn').addEventListener('click', async () => {
 // RGPD : supprimer définitivement son compte et sa liste
 $('#deleteBtn').addEventListener('click', async () => {
   el.userMenu.hidden = true;
-  if (!confirm('Supprimer définitivement ton compte CinéRadar et toute ta liste ? Cette action est irréversible.')) return;
+  const ok = await askConfirm({
+    title: 'Supprimer ton compte ?',
+    text: 'Ton compte CinéRadar et toute ta liste (films, séries, agenda) seront supprimés définitivement. Cette action est irréversible.',
+    ok: 'Supprimer',
+  });
+  if (!ok) return;
   try {
     await api('delete', {});
     window.google?.accounts?.id?.disableAutoSelect();
