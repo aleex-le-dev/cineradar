@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 45;                    // affichée dans le menu du compte
+const APP_VERSION = 46;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -514,6 +514,7 @@ function renderNow() {
   el.q.placeholder = LABEL[type].search;
   applyView();
   if (!deck.el.hidden) deckSync();
+  syncHomeLayer();
   if (agendaOn) return renderAgenda();
 
   // Deux pages : « Pour toi » (recommandations, accueil) et « Ma liste »
@@ -713,6 +714,7 @@ const runSearch = debounce(async () => {
 }, 250);
 
 function showSearch(on) {
+  if (on) pushLayer('search'); else dropLayer('search');
   el.results.hidden = !on;
   applyView();
   el.clearQ.hidden = !el.q.value;
@@ -763,6 +765,7 @@ function openSheet(item, type = state.type) {
       <div id="sheetActions" class="sheet-actions">${sheetActions(item, type)}</div>
     </div>`;
   el.sheet.classList.add('open');
+  pushLayer('sheet'); // geste « retour » : ferme la fiche
   el.sheet.setAttribute('aria-hidden', 'false');
   const vf = { d: null, trailer: null };
 
@@ -989,6 +992,7 @@ function sheetActions(item, type) {
 }
 
 function closeSheet() {
+  if (el.sheet.classList.contains('open')) dropLayer('sheet');
   el.sheet.classList.remove('open');
   el.sheet.setAttribute('aria-hidden', 'true');
   delete el.sheet.dataset.id;
@@ -1181,6 +1185,7 @@ function openDeck(type = state.type) {
   window.scrollTo({ top: 0 });
   deck.el.hidden = false;
   document.body.classList.add('deck-open');
+  pushLayer('deck');
   placeDeck();
   renderDeck();
 }
@@ -1201,6 +1206,7 @@ function closeDeck() {
   if (deck.el.hidden) return;
   deck.el.hidden = true;
   document.body.classList.remove('deck-open');
+  dropLayer('deck');
   const n = deck.done.filter((d) => d.status !== 'skip').length + (deck.carried || 0);
   deck.carried = 0;
   if (n) toast(`${n} titre${n > 1 ? 's' : ''} classé${n > 1 ? 's' : ''}`);
@@ -1447,6 +1453,59 @@ $('#homeSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sec]');
   if (b) setSection(b.dataset.sec);
 });
+
+// ---------- Geste « retour » (Android, navigateur) : on navigue dans l'appli ----------
+// Chaque élément ouvert ajoute une étape à l'historique du navigateur : le retour le referme
+// (fiche, recherche), puis revient à l'accueil (Films, « Pour toi ») avant de quitter le site.
+const layers = [];      // étapes ajoutées, dans l'ordre (index i = profondeur i + 1)
+let expectedPops = 0;   // retours déclenchés par l'appli elle-même (fermeture à la croix…)
+const afterPop = [];
+history.replaceState({ crDepth: 0 }, '');
+
+function pushLayer(name) {
+  if (layers.includes(name)) return;
+  if (expectedPops) return void afterPop.push(() => pushLayer(name)); // après le retour en cours
+  layers.push(name);
+  history.pushState({ crDepth: layers.length }, '');
+}
+// fermé depuis l'interface : on retire aussi son étape de l'historique
+function dropLayer(name) {
+  const i = layers.lastIndexOf(name);
+  if (i < 0) return;
+  if (i === layers.length - 1) { layers.pop(); expectedPops++; history.back(); }
+  else layers[i] = null; // étape déjà recouverte : elle ne fera plus rien
+}
+function closeLayer(name) {
+  if (name === 'sheet') closeSheet();
+  else if (name === 'search') { closeSearch(); el.q.blur(); }
+  else if (name === 'home') goHome();
+  else if (name === 'deck') pushLayer('deck'); // classement obligatoire : on reste dessus
+}
+addEventListener('popstate', (e) => {
+  const d = e.state?.crDepth ?? 0;
+  if (expectedPops) expectedPops--;
+  // ce qui est au-dessus de la nouvelle position se ferme (du haut vers le bas)
+  for (const name of layers.splice(d).reverse()) if (name) closeLayer(name);
+  if (d > layers.length) history.back(); // ancienne étape (avant une actualisation) : on la saute
+  if (!expectedPops) afterPop.splice(0).forEach((f) => f());
+});
+
+// hors de l'accueil (Séries, Agenda, Ma liste) : une étape pour que « retour » ramène à l'accueil
+function syncHomeLayer() {
+  const atHome = state.view === 'list' && state.type === 'movie' && state.section === 'reco';
+  if (!state.user || !deck.el.hidden) return;
+  if (atHome) dropLayer('home'); else pushLayer('home');
+}
+function goHome() {
+  state.view = 'list';
+  state.section = 'reco';
+  state.selected.movie = null;
+  state.recoLimit = RECO_PAGE;
+  state.type = 'movie';
+  store.set('type', 'movie');
+  render();
+  window.scrollTo({ top: 0 });
+}
 
 // Logo : retour à l'onglet Films (sans recharger la page)
 $('#homeLink').addEventListener('click', (e) => {
