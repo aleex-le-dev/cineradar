@@ -16,6 +16,7 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>',
   x:     '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   clock: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  cal:   '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 12.5v5M9.5 15h5"/></svg>',
   eye:   '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
 };
 
@@ -900,6 +901,8 @@ document.querySelector('main').addEventListener('click', (e) => {
   const agf = e.target.closest('[data-agf]');
   if (agf) { state.agendaFilter = agf.dataset.agf; return render(); }
   if (e.target.closest('[data-ics]')) return exportICS();
+  const gcal = e.target.closest('[data-gcal]');
+  if (gcal) return addToGoogleCalendar(agendaByKey.get(gcal.dataset.gcal));
 
   const chip = e.target.closest('[data-genre]');
   if (chip) {
@@ -1086,8 +1089,10 @@ function relDay(date) {
 const DAY_FMT = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' });
 const MONTH_FMT = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
 
+const agendaByKey = new Map(); // "tv:123" -> évènement affiché (pour le bouton Google Agenda)
 function agendaRow(e) {
   state.index.set(k(e.item.id, e.type), e.item);
+  agendaByKey.set(k(e.item.id, e.type), e);
   const { tag, what } = agendaLabel(e);
   const d = parseDay(e.date);
   const soon = d && (d - today0()) / 86400000 <= 7;
@@ -1101,6 +1106,7 @@ function agendaRow(e) {
         <div class="ag-what"><span class="ag-tag ${e.kind}">${esc(tag)}</span>${esc(what)}</div>
         <div class="ag-sub">${[e.type === 'tv' ? 'Série' : 'Film', e.foryou && e.item.vote ? `★ ${e.item.vote.toFixed(1)}` : '', e.net, e.date ? relDay(e.date) : 'date à confirmer'].filter(Boolean).map(esc).join(' · ')}</div>
       </div>
+      ${e.date ? `<span class="ag-cal" data-gcal="${k(e.item.id, e.type)}" role="button" aria-label="Ajouter à Google Agenda" title="Ajouter à Google Agenda">${ICON.cal}</span>` : ''}
       ${e.foryou ? `<span class="ag-add" data-add="${e.item.id}" data-type="${e.type}" role="button" aria-label="Ajouter à ma liste">${ICON.plus}</span>` : ''}
     </div>`;
 }
@@ -1232,32 +1238,133 @@ function renderAgenda() {
 }
 
 // Export .ics : ajoute les dates à l'agenda du téléphone (Google Agenda, Apple Calendrier…)
-function exportICS() {
+// ---------- Évènement d'agenda complet : résumé, note, plateformes, bande-annonce, affiche ----------
+const SITE = 'https://pandou.salutalex.fr/';
+const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+const withTimeout = (p, ms) => Promise.race([p, sleep(ms).then(() => null)]).catch(() => null);
+
+function eventTitle(e) {
+  const { tag } = agendaLabel(e);
+  if (e.kind === 'episode') return `${e.item.title} · S${e.season}É${e.ep}`;
+  if (e.kind === 'season' || e.kind === 'premiere') return `${e.item.title} · ${e.kind === 'premiere' ? 'Nouvelle série' : `Saison ${e.season}`}`;
+  return `${e.item.title} · ${tag}`;
+}
+
+// Infos complémentaires (cache de la fiche) : résumé, bande-annonce, plateformes en France
+async function eventInfo(e) {
+  const [d, prov] = await Promise.all([
+    withTimeout(getDetails(e.type, e.item.id), 4000),
+    withTimeout(getProviders(e.type, e.item.id), 4000),
+  ]);
+  let trailer = d ? pickTrailer(d.videos?.results) : null;
+  if (d && e.type === 'tv' && (!trailer || trailerLang(trailer) !== 'VF')) {
+    const more = await withTimeout(seasonTrailers(d), 3000);
+    if (more) trailer = pickTrailer([...(trailer ? [trailer] : []), ...more]);
+  }
+  const names = prov ? [...new Set([...(prov.flatrate || []), ...(prov.free || []), ...(prov.ads || [])].map((p) => p.provider_name))] : [];
+  // « HBO Max Amazon Channel » est un doublon de « HBO Max »
+  const subs = names.filter((n) => !/channel/i.test(n) || !names.some((m) => m !== n && n.startsWith(m)));
+  return { d, trailer, subs };
+}
+
+// lignes de description (texte) communes à Google Agenda et au fichier .ics
+function eventLines(e, info) {
+  const { what } = agendaLabel(e);
+  const { d, trailer, subs } = info;
+  const overview = (d?.overview || e.item.overview || '').trim();
+  const vote = d?.vote_average || e.item.vote;
+  const where = e.kind === 'cinema' ? 'Au cinéma' : subs.length ? subs.slice(0, 3).join(', ') : e.net;
+  return {
+    where,
+    head: [what, e.net].filter(Boolean).join(' · '),
+    vote: vote ? `★ ${(+vote).toFixed(1)}/10 sur TMDB` : '',
+    genres: (d?.genres || []).map((g) => g.name).join(', '),
+    overview: overview.length > 700 ? overview.slice(0, 700).replace(/\s+\S*$/, '') + '…' : overview,
+    trailer: trailer ? { url: `https://www.youtube.com/watch?v=${trailer.key}`, lang: trailerLang(trailer) } : null,
+    poster: e.item.poster ? `${IMG}w780${e.item.poster}` : '',
+    tmdb: `https://www.themoviedb.org/${e.type}/${e.item.id}`,
+  };
+}
+
+// Google Agenda : formulaire d'évènement pré-rempli (Google n'affiche pas d'image dans un évènement :
+// l'affiche est donnée en lien)
+async function addToGoogleCalendar(e) {
+  if (!e?.date) return;
+  const win = window.open('', '_blank'); // ouvert tout de suite (sinon bloqué comme pop-up), rempli ensuite
+  if (win) win.document.write('<p style="font:16px system-ui;padding:24px;color:#555">Préparation de l’évènement…</p>');
+  const L = eventLines(e, await eventInfo(e));
+  const a = (url, label) => `<a href="${url}">${esc(label)}</a>`;
+  const details = [
+    `<b>${esc(L.head)}</b>`,
+    [L.vote, L.genres].filter(Boolean).map(esc).join(' · '),
+    L.overview ? `<br>${esc(L.overview)}` : '',
+    '',
+    L.where ? `<b>Où regarder :</b> ${esc(L.where)}` : '',
+    L.trailer ? `<b>Bande-annonce (${L.trailer.lang}) :</b> ${a(L.trailer.url, 'regarder sur YouTube')}` : '',
+    L.poster ? `<b>Affiche :</b> ${a(L.poster, 'voir l’affiche')}` : '',
+    `<b>Fiche :</b> ${a(L.tmdb, 'TMDB')} · ${a(SITE, 'CinéRadar')}`,
+  ].filter((x, i, arr) => x !== '' || (i > 0 && arr[i - 1] !== '')).join('<br>');
+  const start = parseDay(e.date);
+  const end = new Date(start); end.setDate(end.getDate() + 1);
+  const url = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({
+    action: 'TEMPLATE',
+    text: eventTitle(e),
+    dates: `${ymd(start)}/${ymd(end)}`,
+    details,
+    location: L.where || '',
+    ctz: 'Europe/Paris',
+  });
+  if (win) win.location.replace(url);
+  else location.href = url;
+}
+
+// Export .ics : toutes les dates affichées d'un coup (Google Agenda, Apple Calendrier, Outlook…)
+async function exportICS() {
   if (!agendaShown.length) return;
+  toast('Préparation du calendrier…');
   const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/[;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
-  const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  // lignes de 75 octets max (norme iCalendar)
+  const fold = (line) => {
+    const out = [];
+    let cur = '';
+    for (const ch of line) {
+      if (new TextEncoder().encode(cur + ch).length > (out.length ? 74 : 75)) { out.push(cur); cur = ''; }
+      cur += ch;
+    }
+    out.push(cur);
+    return out.join('\r\n ');
+  };
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const infos = await Promise.all(agendaShown.map(eventInfo));
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CineRadar//Agenda//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:CinéRadar'];
-  for (const e of agendaShown) {
+  agendaShown.forEach((e, i) => {
+    const L = eventLines(e, infos[i]);
     const d = parseDay(e.date);
     const end = new Date(d); end.setDate(end.getDate() + 1);
-    const { tag, what } = agendaLabel(e);
+    const desc = [L.head, [L.vote, L.genres].filter(Boolean).join(' · '), '', L.overview, '',
+      L.where ? `Où regarder : ${L.where}` : '',
+      L.trailer ? `Bande-annonce (${L.trailer.lang}) : ${L.trailer.url}` : '',
+      L.poster ? `Affiche : ${L.poster}` : '',
+      `Fiche : ${L.tmdb}`].filter((x, j, arr) => x !== '' || (j > 0 && arr[j - 1] !== '')).join('\n').trim();
     lines.push('BEGIN:VEVENT',
       `UID:${e.type}-${e.item.id}-${ymd(d)}-${e.kind}@pandou.salutalex.fr`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${ymd(d)}`,
       `DTEND;VALUE=DATE:${ymd(end)}`,
-      `SUMMARY:${icsEsc(`${e.item.title} · ${tag}`)}`,
-      `DESCRIPTION:${icsEsc([what, e.net].filter(Boolean).join(' · '))}`,
+      `SUMMARY:${icsEsc(eventTitle(e))}`,
+      `DESCRIPTION:${icsEsc(desc)}`,
+      ...(L.where ? [`LOCATION:${icsEsc(L.where)}`] : []),
+      `URL:${L.tmdb}`,
+      ...(L.poster ? [`ATTACH;FMTTYPE=image/jpeg:${L.poster}`] : []), // affiche (Apple Calendrier, Outlook)
       'TRANSP:TRANSPARENT',
       'END:VEVENT');
-  }
+  });
   lines.push('END:VCALENDAR');
-  const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-agenda.ics' });
-  document.body.append(a);
-  a.click();
-  a.remove();
+  const url = URL.createObjectURL(new Blob([lines.map(fold).join('\r\n')], { type: 'text/calendar;charset=utf-8' }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-agenda.ics' });
+  document.body.append(link);
+  link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   toast(`${agendaShown.length} date${agendaShown.length > 1 ? 's' : ''} exportée${agendaShown.length > 1 ? 's' : ''}`);
 }

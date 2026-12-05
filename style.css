@@ -1142,3 +1142,15 @@ button, a, label, .card { touch-action: manipulation; }
   transition: background .2s;
 }
 .ag-add:hover, .ag-add:active { background: var(--accent); }
+.ag-cal {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+  transition: background .2s, color .2s;
+}
+.ag-cal:hover, .ag-cal:active { background: var(--surface-2); color: var(--text); }
+.ag-row { padding-right: 6px; }
