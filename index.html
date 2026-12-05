@@ -13,6 +13,9 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="apple-mobile-web-app-title" content="CinéRadar">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="CinéRadar">
@@ -47,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=39">
+  <link rel="stylesheet" href="style.css?v=40">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -64,6 +67,7 @@
         <button id="syncBtn" class="text-btn sync-btn">Synchroniser maintenant</button>
         <button id="logoutBtn" class="btn ghost">Se déconnecter</button>
         <div class="menu-links">
+          <button id="installMenu" class="text-btn" hidden>Installer l'application</button>
           <button id="exportBtn" class="text-btn">Télécharger mes données</button>
           <button id="deleteBtn" class="text-btn danger">Supprimer mon compte</button>
           <a href="confidentialite.html">Confidentialité</a>
@@ -292,9 +296,22 @@
     </div>
   </div>
 
+  <!-- Proposition d'installer l'application (écran d'accueil / bureau) -->
+  <div id="installBar" class="install-bar" hidden role="dialog" aria-labelledby="installTitle">
+    <img src="icon-192.png" width="44" height="44" alt="">
+    <div class="ib-text">
+      <b id="installTitle">Installe l'appli CinéRadar</b>
+      <small id="installHint">En plein écran et plus rapide, comme une vraie application.</small>
+    </div>
+    <button id="installGo" class="ib-go" type="button">Installer</button>
+    <button id="installLater" class="ib-x" type="button" aria-label="Plus tard">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=39"></script>
+  <script src="app.js?v=40"></script>
 </body>
 </html>

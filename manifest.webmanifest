@@ -3,6 +3,7 @@
   "short_name": "CinéRadar",
   "description": "Recommandations de films et séries selon ta liste, triées par les mieux notés.",
   "lang": "fr-FR",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

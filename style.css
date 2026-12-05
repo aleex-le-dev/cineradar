@@ -1596,3 +1596,45 @@ body.deck-open .tabs, body.deck-open .search-wrap { visibility: hidden; }
 }
 /* titre lu par les lecteurs d'écran, invisible (le sélecteur le montre déjà) */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Proposition d'installer l'application ---------- */
+.install-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(520px, calc(100% - 24px));
+  padding: 10px 10px 10px 12px;
+  border-radius: 18px;
+  background: #1c1c23f2;
+  border: 1px solid var(--line);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 14px 36px #000c;
+  transform: translateX(-50%);
+  animation: install-in .4s var(--ease) both;
+}
+@keyframes install-in { from { opacity: 0; transform: translate(-50%, 20px); } }
+.install-bar img { flex-shrink: 0; border-radius: 11px; }
+.ib-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.ib-text b { font-size: 14.5px; }
+.ib-text small { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.ib-text small b { font-size: inherit; color: var(--text); }
+.ib-text small svg { vertical-align: -2px; }
+.ib-go {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--accent);
+  color: #fff;
+}
+.ib-x { flex-shrink: 0; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.ib-x:hover { background: var(--surface-2); color: var(--text); }
+body.locked .install-bar, body.deck-open .install-bar { display: none; }
+@media (max-width: 599px) { .install-bar { bottom: calc(74px + env(safe-area-inset-bottom)); } }

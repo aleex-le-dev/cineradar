@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 39;                    // affichée dans le menu du compte
+const APP_VERSION = 40;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -2354,6 +2354,7 @@ async function enter(user) {
   renderUser();
   startApp();
   if (state.key) autoClassify();
+  setTimeout(offerInstall, 4000); // proposition d'installer l'appli, sans gêner l'arrivée
 }
 
 function renderUser() {
@@ -2493,6 +2494,54 @@ for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
     render();
   });
 }
+
+// ---------- Installer l'application ----------
+// Chrome, Edge, Android : le navigateur fournit sa fenêtre d'installation (beforeinstallprompt).
+// iPhone / iPad : pas de bouton possible, on explique « Partager → Sur l'écran d'accueil ».
+const INSTALL_LATER_MS = 14 * 24 * 3600 * 1000;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installEvt = null;
+
+function canInstall() { return !isStandalone() && (!!installEvt || isIOS); }
+
+function offerInstall({ force = false } = {}) {
+  $('#installMenu').hidden = !canInstall();
+  if (!canInstall() || !state.user) return;
+  if (!force && store.get('installLater', 0) > Date.now()) return;
+  if (isIOS && !installEvt) {
+    $('#installHint').innerHTML = 'Touche <b>Partager</b> <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="(icône carré avec une flèche)"><path d="M12 3v12M8 7l4-4 4 4M5 12v8h14v-8"/></svg> puis <b>« Sur l’écran d’accueil »</b>.';
+    $('#installGo').hidden = true;
+  }
+  $('#installBar').hidden = false;
+}
+function hideInstall(later) {
+  $('#installBar').hidden = true;
+  if (later) store.set('installLater', Date.now() + INSTALL_LATER_MS);
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // on affiche notre propre proposition, au bon moment
+  installEvt = e;
+  if (state.user) offerInstall();
+});
+window.addEventListener('appinstalled', () => {
+  installEvt = null;
+  hideInstall(false);
+  $('#installMenu').hidden = true;
+  toast('CinéRadar est installée');
+});
+$('#installGo').addEventListener('click', async () => {
+  if (!installEvt) return;
+  const evt = installEvt;
+  installEvt = null; // une fenêtre d'installation ne sert qu'une fois
+  evt.prompt();
+  const { outcome } = await evt.userChoice.catch(() => ({}));
+  hideInstall(outcome !== 'accepted');
+  $('#installMenu').hidden = true;
+});
+$('#installLater').addEventListener('click', () => hideInstall(true));
+$('#installMenu').addEventListener('click', () => { el.userMenu.hidden = true; offerInstall({ force: true }); });
 
 // ---------- Cache hors ligne (images et réponses TMDB) ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
