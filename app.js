@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 19;                    // affichée dans le menu du compte
+const APP_VERSION = 20;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -466,7 +466,7 @@ function tile(item, mode, selected = false) {
     ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
       + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
       // classement rapide : interrupteur « À voir | Déjà vu » (mêmes mots et même ordre que les filtres)
-      + `<span class="status-toggle ${waiting ? 'wait' : ''}" role="group" aria-label="${waiting ? 'À classer : à voir ou déjà vu ?' : 'Classement'}">
+      + `<span class="status-toggle" role="group" aria-label="${waiting ? 'À classer : à voir ou déjà vu ?' : 'Classement'}">
           <span class="st ${st === 'todo' ? 'on' : ''}" data-status="todo" data-id="${item.id}" role="button" aria-pressed="${st === 'todo'}">À voir</span>
           <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" aria-pressed="${st === 'seen'}">Déjà vu</span>
         </span>`
