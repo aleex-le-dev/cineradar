@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=34">
+  <link rel="stylesheet" href="style.css?v=36">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -116,6 +116,13 @@
         <span class="cb-text"><b></b><small class="touch-only">Glisse à droite si tu l'as vu, à gauche pour « À voir »</small><small class="mouse-only">Une affiche à la fois : Déjà vu ou À voir (flèches ← →)</small></span>
         <span class="cb-go" aria-hidden="true">›</span>
       </button>
+      <!-- Deux pages : recommandations (accueil) et Ma liste -->
+      <div id="homeSeg" class="seg" role="tablist" aria-label="Affichage">
+        <button type="button" role="tab" data-sec="reco">Pour toi</button>
+        <button type="button" role="tab" data-sec="list">Ma liste <span id="segCount"></span></button>
+      </div>
+
+      <div id="listBlock">
       <div class="row-head">
         <h2>Ma liste</h2>
         <span class="row-tools">
@@ -127,6 +134,7 @@
       <div id="listFilter" class="chips list-filter" hidden></div>
       <div id="myList" class="rail"></div>
       <div id="listProgress" class="list-progress" hidden><span></span></div>
+      </div>
 
       <!-- Titre sélectionné : lui seul à gauche, ses recommandations à droite -->
       <div id="recoZone" class="reco-zone">
@@ -272,16 +280,10 @@
   <!-- Classer en glissant : droite = Déjà vu, gauche = À voir -->
   <div id="deck" class="deck" hidden role="dialog" aria-modal="true" aria-label="Classer mes titres">
     <div class="deck-top">
-      <button class="icon-btn" data-deck-close aria-label="Fermer">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-      </button>
       <div class="deck-head">
         <h2 id="deckTitle" class="deck-title"></h2>
         <span id="deckCount" class="deck-count"></span>
       </div>
-      <button id="deckUndo" class="icon-btn" aria-label="Revenir au titre précédent">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>
-      </button>
     </div>
     <div id="deckStack" class="deck-stack"></div>
     <div class="deck-actions">
@@ -293,6 +295,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=34"></script>
+  <script src="app.js?v=36"></script>
 </body>
 </html>

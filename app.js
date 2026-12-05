@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 34;                    // affichée dans le menu du compte
+const APP_VERSION = 36;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -44,6 +44,7 @@ const state = {
   results: [],
   recoLimit: RECO_PAGE,
   selected: { movie: null, tv: null }, // titre de « Ma liste » dont on affiche les équivalents
+  section: 'reco',                // page d'accueil : « Pour toi » ; l'autre : « Ma liste »
   listFilter: { movie: 'all', tv: 'all' }, // filtre de Ma liste : all / todo (à voir) / seen (déjà vu)
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
@@ -422,6 +423,7 @@ function mainGenre(item, type = state.type) {
 
 // Titre de « Ma liste » sélectionné, par catégorie (null = toutes les recommandations)
 function selectedItem() {
+  if (state.section !== 'list') return null; // équivalents d'un titre : seulement depuis Ma liste
   const id = state.selected[state.type];
   return id ? state.lists[state.type].find((i) => i.id === id) || null : null;
 }
@@ -509,6 +511,16 @@ function renderNow() {
   if (!deck.el.hidden) deckSync();
   if (agendaOn) return renderAgenda();
 
+  // Deux pages : « Pour toi » (recommandations, accueil) et « Ma liste »
+  const onList = state.section === 'list';
+  document.querySelectorAll('#homeSeg [data-sec]').forEach((b) => {
+    const on = b.dataset.sec === state.section;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on);
+  });
+  $('#segCount').textContent = state.lists[type].length || '';
+  $('#listBlock').hidden = !onList;
+
   // Ma liste
   // titres « À classer » en tête de la rangée, puis les mieux notés
   const fullList = [...state.lists[type]].sort((a, b) => (b.status === 'wait') - (a.status === 'wait') || byRating(a, b));
@@ -550,6 +562,7 @@ function renderNow() {
   const sel = selectedItem();
   // Ma liste reste en haut. Titre sélectionné : sous la liste, lui seul à gauche et ses recommandations à droite.
   $('#recoZone').classList.toggle('split', !!sel);
+  $('#recoZone').hidden = onList && !sel; // Ma liste : les équivalents n'apparaissent qu'après un toucher
   el.reco.className = sel ? 'mini-grid' : 'grid';
   $('#focus').hidden = !sel;
   setHTML($('#focus'), sel ? focusHTML(sel) : '');
@@ -647,7 +660,7 @@ function renderNow() {
         : raw.length ? 'Aucun titre ne correspond à ces filtres.'
           : !watched(fullList).length ? 'Les recommandations se basent sur tes titres « Déjà vu ». Classe au moins un titre en « Déjà vu ».'
           : 'Pas encore de recommandations pour ces titres.')
-      : 'Tes recommandations apparaîtront ici, triées par note.'}</div>`);
+      : 'Ajoute des films et séries que tu aimes avec la recherche en haut : tes recommandations apparaîtront ici.'}</div>`);
   }
 }
 
@@ -1197,13 +1210,19 @@ function renderDeck() {
   const what = deck.type === 'tv' ? 'séries' : 'films';
   $('#deckTitle').textContent = deck.queue.length ? `Tu as des ${what} à classer !` : '';
   $('#deckCount').textContent = deck.queue.length ? `${deck.done.length + 1} / ${total}` : '';
-  $('#deckUndo').disabled = !deck.done.length;
   deck.el.querySelector('.deck-actions').hidden = !deck.queue.length;
   if (!deck.queue.length) {
-    deck.stack.innerHTML = `<div class="deck-end"><span class="deck-check" aria-hidden="true">✓</span>
-      <h3>Tout est classé</h3><p class="muted">Tes recommandations tiennent compte des titres « Déjà vu ».</p>
-      ${nextWait() ? `<button class="btn" data-deck-next>Continuer : ${nextWait()} ${deck.type === 'tv' ? 'film' : 'série'}${nextWait() > 1 ? 's' : ''} à classer</button>
-      <button class="btn ghost" data-deck-close>Plus tard</button>` : '<button class="btn" data-deck-close>Terminer</button>'}</div>`;
+    // tout est classé : on enchaîne sur l'autre catégorie s'il en reste, sinon retour à l'accueil
+    const n = deck.done.filter((d) => d.status !== 'skip').length;
+    if (nextWait()) {
+      openDeck(otherType(deck.type));
+      deck.carried = (deck.carried || 0) + n;
+      return;
+    }
+    deck.done = deck.done.filter((d) => d.status !== 'skip');
+    state.section = 'reco';
+    closeDeck();
+    window.scrollTo({ top: 0 });
     return;
   }
   const [a, b] = deck.queue.map(deckItem);
@@ -1228,15 +1247,6 @@ function deckDecide(status) {
     item.u = stamp();
     saveLists();
   }
-  renderDeck();
-}
-
-function deckUndo() {
-  const last = deck.done.pop();
-  if (!last) return;
-  const item = deckItem(last.id);
-  if (item && last.status !== 'skip') { item.status = last.prev; item.u = stamp(); saveLists(); }
-  if (item) deck.queue.unshift(last.id);
   renderDeck();
 }
 
@@ -1305,15 +1315,12 @@ deck.el.addEventListener('click', (e) => {
   const open = e.target.closest('[data-deck-open]');
   if (open) openSheet(deckItem(+open.dataset.deckOpen), deck.type);
 });
-$('#deckUndo').addEventListener('click', deckUndo);
 document.addEventListener('keydown', (e) => {
   // phase de capture : passe avant l'Échap de la fiche, qui se ferme seule si elle est ouverte
   if (deck.el.hidden || el.sheet.classList.contains('open')) return;
   if (e.key === 'ArrowRight') deckFling('seen');
   else if (e.key === 'ArrowLeft') deckFling('todo');
   else if (e.key === 'Enter') { const c = deck.stack.querySelector('.deck-card.front'); if (c) openSheet(deckItem(+c.dataset.id), deck.type); }
-  else if (e.key === 'Escape') closeDeck();
-  else if ((e.ctrlKey || e.metaKey) && e.key === 'z') deckUndo();
 }, true);
 $('#classifyBanner').addEventListener('click', openDeck);
 
@@ -1394,13 +1401,27 @@ document.querySelector('main').addEventListener('touchend', (e) => {
   panel.addEventListener('touchcancel', release);
 }
 
+// « Pour toi » / « Ma liste »
+function setSection(sec) {
+  if (state.section === sec) return window.scrollTo({ top: 0, behavior: 'smooth' });
+  state.section = sec;
+  if (sec !== 'list') state.selected[state.type] = null;
+  render();
+  window.scrollTo({ top: 0 });
+}
+$('#homeSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sec]');
+  if (b) setSection(b.dataset.sec);
+});
+
 // Logo : retour à l'onglet Films (sans recharger la page)
 $('#homeLink').addEventListener('click', (e) => {
   e.preventDefault();
-  closeDeck();
+  if (!deck.el.hidden) return; // classement obligatoire : on ne le quitte qu'une fois tout classé
   closeSheet();
   closeSearch();
   state.view = 'list';
+  state.section = 'reco';
   state.selected.movie = null;
   setType('movie');
   render();

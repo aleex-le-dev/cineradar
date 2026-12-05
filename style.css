@@ -1555,3 +1555,28 @@ body.deck-open .tabs, body.deck-open .search-wrap { visibility: hidden; }
 .user-menu { z-index: 48; }
 .deck { justify-content: flex-start; }
 .deck-actions { max-width: 440px; }
+
+/* ---------- « Pour toi » / « Ma liste » ---------- */
+.seg {
+  display: flex;
+  gap: 4px;
+  max-width: 420px;
+  margin: 2px 0 18px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.seg button {
+  flex: 1;
+  height: 38px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+  transition: background .25s var(--ease), color .25s;
+}
+.seg button.on { background: var(--text); color: #0a0a0c; }
+.seg button span { font-weight: 600; opacity: .6; margin-left: 2px; }
+.seg button span:empty { display: none; }
+@media (max-width: 599px) { .seg { max-width: none; } }
