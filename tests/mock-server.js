@@ -1,0 +1,42 @@
+// Faux api.php : un compte connecté, une petite liste, fusion simple des envois
+window.addEventListener('error', (e) => { (window.__errors ||= []).push(`${e.message} @${e.lineno}`); });
+window.addEventListener('unhandledrejection', (e) => { (window.__errors ||= []).push(String(e.reason?.stack || e.reason)); });
+localStorage.clear();
+window.SRV = {
+  lists: {
+    movie: [{ id: 27205, title: 'Inception', year: '2010', poster: null, vote: 8.4, votes: 1, genres: [28, 878], status: 'seen', u: 5 }],
+    tv: [
+      { id: 1399, title: 'Game of Thrones', year: '2011', poster: null, vote: 8.4, votes: 1, genres: [18], status: 'seen', u: 5 },
+      { id: 76479, title: 'The Boys', year: '2019', poster: null, vote: 8.4, votes: 1, genres: [18], status: 'todo', u: 5 },
+    ],
+    cal: [], gone: { movie: [], tv: [] },
+  },
+  bodies: [],
+  prefs: { plats: ['canal'], u: 9 },
+};
+(() => {
+  const real = window.fetch.bind(window);
+  const reply = (r) => Promise.resolve(new Response(JSON.stringify(r), { status: 200 }));
+  window.fetch = (u, o) => {
+    u = String(u);
+    if (!u.startsWith('api.php')) return real(u, o);
+    const a = u.split('action=')[1];
+    const body = o?.body ? JSON.parse(o.body) : null;
+    if (a === 'config') return reply({ clientId: 'x', vapid: '', cronAt: Math.floor(Date.now() / 1000) - 3 * 86400 });
+    if (a === 'me') return reply({ name: 'Test', email: 'test@example.com' });
+    if (a === 'lists') return reply({ ...structuredClone(SRV.lists), now: Date.now() });
+    if (a === 'prefs') { if (body && body.u > SRV.prefs.u) SRV.prefs = body; return reply(SRV.prefs); }
+    if (a === 'save') {
+      SRV.bodies.push(body);
+      for (const t of ['movie', 'tv']) {
+        for (const c of body.lists[t]) {
+          const i = SRV.lists[t].findIndex((x) => x.id === c.id);
+          if (i < 0) SRV.lists[t].push(c); else if (c.u > SRV.lists[t][i].u) SRV.lists[t][i] = c;
+        }
+        for (const id in body.removed?.[t] || {}) SRV.lists[t] = SRV.lists[t].filter((x) => !(x.id == id && x.u <= body.removed[t][id]));
+      }
+      return reply({ ok: true, lists: { ...structuredClone(SRV.lists) }, now: Date.now() });
+    }
+    return reply({ ok: true });
+  };
+})();

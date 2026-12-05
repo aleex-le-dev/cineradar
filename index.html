@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=52">
+  <link rel="stylesheet" href="style.css?v=53">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -65,8 +65,11 @@
         <div class="who"></div>
         <p id="syncInfo" class="sync-info"></p>
         <button id="syncBtn" class="text-btn sync-btn">Synchroniser maintenant</button>
+        <p id="cronInfo" class="sync-info cron-info" hidden></p>
         <button id="logoutBtn" class="btn ghost">Se déconnecter</button>
         <div class="menu-links">
+          <button id="platsBtn" class="text-btn">Mes plateformes</button>
+          <button id="csvBtn" class="text-btn">Exporter ma liste (tableur)</button>
           <button id="installMenu" class="text-btn" hidden>Installer l'application</button>
           <button id="exportBtn" class="text-btn">Télécharger mes données</button>
           <button id="deleteBtn" class="text-btn danger">Supprimer mon compte</button>
@@ -162,6 +165,11 @@
               <input type="checkbox" id="fFr">
               <span class="box"></span>
               En français uniquement
+            </label>
+            <label class="toggle" hidden>
+              <input type="checkbox" id="fMine">
+              <span class="box"></span>
+              Sur mes plateformes
             </label>
             <div class="sort-switch" role="group" aria-label="Trier les recommandations">
               <span>Trier par :</span>
@@ -313,9 +321,31 @@
     </button>
   </div>
 
+  <!-- Proposition des notifications, juste après l'ajout d'un titre -->
+  <div id="pushBar" class="install-bar" hidden role="dialog" aria-labelledby="pushTitle">
+    <span class="pb-icon" aria-hidden="true">🔔</span>
+    <div class="ib-text">
+      <b id="pushTitle">Je te préviens le jour de la sortie ?</b>
+      <small>Une notification vers 9 h, même appli fermée.</small>
+    </div>
+    <button id="pushGo" class="ib-go" type="button">Oui</button>
+    <button id="pushLaterBtn" class="ib-x" type="button" aria-label="Plus tard">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+
+  <dialog id="platsDialog" class="plats">
+    <form method="dialog">
+      <h3>Mes plateformes</h3>
+      <p class="muted">Coche tes abonnements : les recommandations peuvent n'afficher que ce que tu peux regarder, et tes plateformes sont entourées dans les fiches.</p>
+      <div id="platsList" class="plats-list"></div>
+      <button class="btn" value="ok">OK</button>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=52"></script>
+  <script src="app.js?v=53"></script>
 </body>
 </html>

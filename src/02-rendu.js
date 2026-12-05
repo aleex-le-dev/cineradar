@@ -1,0 +1,320 @@
+// ---------- Rendu ----------
+// Affiches : le navigateur choisit la plus petite taille suffisante pour l'écran
+// (w154 ≈ 15 Ko, w185 ≈ 21 Ko au lieu de w342 ≈ 52 Ko). TMDB les sert en WebP automatiquement.
+const POSTER_SRCSET = (p) => `${IMG}w92${p} 92w, ${IMG}w154${p} 154w, ${IMG}w185${p} 185w`;
+const POSTER_SIZES = '(min-width: 860px) 160px, (min-width: 600px) 140px, 30vw';
+function poster(item) {
+  return item.poster
+    ? `<img src="${IMG}w154${item.poster}" srcset="${POSTER_SRCSET(item.poster)}" sizes="${POSTER_SIZES}"
+        width="154" height="231" alt="${esc(item.title)}" loading="lazy" decoding="async">`
+    : `<div class="noimg">${esc(item.title)}</div>`;
+}
+
+// Titre sélectionné, affiché seul à gauche de ses recommandations
+function focusHTML(item) {
+  const p = item.poster;
+  return `
+    <button class="card focus-card" data-open="${item.id}" aria-label="Voir la fiche de ${esc(item.title)}">
+      ${p
+        ? `<img src="${IMG}w342${p}" srcset="${IMG}w185${p} 185w, ${IMG}w342${p} 342w, ${IMG}w500${p} 500w"
+            sizes="(min-width: 860px) 240px, 36vw" width="342" height="513" alt="" decoding="async">`
+        : `<div class="noimg">${esc(item.title)}</div>`}
+      ${item.vote ? `<span class="badge">${item.vote.toFixed(1)}</span>` : ''}
+    </button>
+    <h3>${esc(item.title)}</h3>
+    <p class="muted">${[item.year, item.votes ? `${item.votes.toLocaleString('fr-FR')} votes` : ''].filter(Boolean).join(' · ')}</p>
+    <button class="btn ghost" data-open="${item.id}">Voir la fiche</button>`;
+}
+
+// Ne touche au DOM que si le contenu a changé : évite de reconstruire les grilles
+// (et de redécoder les images) à chaque mise à jour pendant les chargements
+function setHTML(node, html) {
+  if (node._html === html) return;
+  node._html = html;
+  node.innerHTML = html;
+}
+
+function tile(item, mode, selected = false) {
+  state.index.set(k(item.id), item);
+  const st = item.status;
+  const waiting = mode === 'list' && st === 'wait';
+  const act = mode === 'list'
+    ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
+      + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
+      // classement rapide : interrupteur « À voir | Déjà vu » (mêmes mots et même ordre que les filtres)
+      + `<span class="status-toggle" role="group" aria-label="${waiting ? 'À classer : à voir ou déjà vu ?' : 'Classement'}">
+          <span class="st ${st === 'todo' ? 'on' : ''}" data-status="todo" data-id="${item.id}" role="button" aria-pressed="${st === 'todo'}">À voir</span>
+          <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" aria-pressed="${st === 'seen'}">Déjà vu</span>
+        </span>`
+      + (item.src === 'netflix' ? '<span class="src-nf" title="Importé de Netflix" aria-label="Importé de Netflix">N</span>' : '')
+    : `<span class="act" data-add="${item.id}" aria-label="Ajouter">${ICON.plus}</span>`;
+  const hits = item.hits > 1 ? `<span class="hits" title="Recommandé par ${item.hits} titres de ta liste">×${item.hits}</span>` : '';
+  // Ma liste : un toucher sélectionne le titre (ses équivalents à droite) ; recos : ouvre la fiche
+  const click = mode === 'list' ? `data-pick="${item.id}"` : `data-open="${item.id}"`;
+  return `
+    <div class="tile ${selected ? 'selected' : ''} ${waiting ? 'is-wait' : ''}">
+      <button class="card" ${click} aria-pressed="${selected}">
+        ${poster(item)}
+        ${item.vote ? `<span class="badge">${item.vote.toFixed(1)}</span>` : ''}
+        ${hits}
+        ${mode === 'list' && item.prog?.[0] ? `<span class="prog-badge" title="Dernier épisode vu">S${item.prog[0]} · É${item.prog[1]}</span>` : ''}
+        ${act}
+      </button>
+      <div class="name">${esc(item.title)}</div>
+    </div>`;
+}
+
+// Le rendu est regroupé sur une frame : évite des centaines de rendus pendant un import
+let renderQueued = false;
+function render() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderNow(); });
+}
+
+function renderNow() {
+  const { type } = state;
+  const agendaOn = state.view === 'agenda';
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active',
+    agendaOn ? b.dataset.view === 'agenda' : b.dataset.type === type));
+  el.q.placeholder = LABEL[type].search;
+  applyView();
+  if (!deck.el.hidden) deckSync();
+  syncHomeLayer();
+  if (agendaOn) return renderAgenda();
+
+  // Deux pages : « Pour toi » (recommandations, accueil) et « Ma liste »
+  const onList = state.section === 'list';
+  document.querySelectorAll('#homeSeg [data-sec]').forEach((b) => {
+    const on = b.dataset.sec === state.section;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on);
+  });
+  $('#segCount').textContent = state.lists[type].length || '';
+  $('#listBlock').hidden = !onList;
+
+  // Ma liste
+  // titres « À classer » en tête de la rangée, puis les mieux notés
+  const fullList = [...state.lists[type]].sort((a, b) => (b.status === 'wait') - (a.status === 'wait') || byRating(a, b));
+  el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
+  $('#clearList').hidden = !fullList.length;
+  // « Tout voir » : la rangée devient une grille (pratique sur mobile avec une grande liste)
+  const gridOn = state.listGrid && fullList.length > 3;
+  $('#gridToggle').hidden = fullList.length <= 3;
+  $('#gridToggle').textContent = gridOn ? 'Réduire' : 'Tout voir';
+  $('#gridToggle').setAttribute('aria-pressed', gridOn);
+  el.myList.classList.toggle('as-grid', gridOn);
+
+  // Filtre de Ma liste : Tout / À voir / Déjà vu
+  const lf = state.listFilter[type];
+  const nWait = fullList.filter((i) => i.status === 'wait').length;
+  const nTodo = fullList.filter((i) => i.status === 'todo').length;
+  const nSeen = fullList.filter((i) => i.status === 'seen').length;
+  if (lf === 'wait' && !nWait) state.listFilter[type] = 'all'; // tout est classé : retour à « Tout »
+  const undo = state.undo?.type === type ? state.undo.steps : null;
+  $('#listFilter').hidden = !fullList.length && !undo;
+  setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['wait', 'À classer', nWait], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
+    .filter(([v, , n]) => v !== 'wait' || n)
+    .map(([v, label, n]) => `<button class="chip ${v === 'wait' ? 'wait' : ''} ${state.listFilter[type] === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
+    + (undo ? (() => {
+      const last = undo[undo.length - 1];
+      const what = last.length > 1 ? `les ${last.length} titres retirés` : `« ${esc(last[0].title)} »`;
+      return `<button class="chip undo" data-undo title="Remettre ${what} dans ta liste">↶ Annuler <span class="cd">${Math.max(1, Math.ceil((state.undoUntil - Date.now()) / 1000))}</span></button>`;
+    })() : ''));
+  // Bandeau « N titres à classer » : ouvre les cartes à glisser
+  const banner = $('#classifyBanner');
+  banner.hidden = !nWait;
+  if (nWait) {
+    banner.querySelector('b').textContent = `${nWait} titre${nWait > 1 ? 's' : ''} à classer`;
+    setHTML(banner.querySelector('.cb-thumbs'), fullList.filter((i) => i.status === 'wait' && i.poster).slice(0, 3)
+      .map((i) => `<img src="${IMG}w92${i.poster}" alt="" width="46" height="69" decoding="async">`).join(''));
+  }
+  const lfNow = state.listFilter[type];
+  const list = lfNow === 'all' ? fullList : fullList.filter((i) => i.status === lfNow);
+  const sel = selectedItem();
+  // Ma liste reste en haut. Titre sélectionné : sous la liste, lui seul à gauche et ses recommandations à droite.
+  $('#recoZone').classList.toggle('split', !!sel);
+  $('#recoZone').hidden = onList && !sel; // Ma liste : les équivalents n'apparaissent qu'après un toucher
+  el.reco.className = sel ? 'mini-grid' : 'grid';
+  $('#focus').hidden = !sel;
+  setHTML($('#focus'), sel ? focusHTML(sel) : '');
+  if (!sel) state.selected[type] = null;
+  setHTML(el.myList, list.length
+    ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
+    : fullList.length
+      ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
+      : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
+  requestAnimationFrame(updateListProgress);
+
+  // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
+  // le sélecteur en haut nomme déjà la page : titre seulement pour les équivalents d'un titre
+  $('#recoTitle').textContent = sel ? 'Équivalents' : '';
+  $('#recoTitle').closest('.row-head').hidden = !sel;
+  $('#recoReset').hidden = !sel;
+  // Titre sélectionné : aucun filtre, uniquement des recommandations de sa catégorie principale
+  const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
+  const genreLoading = !!sel && selGenre === undefined;
+  $('#filters .sort-switch').hidden = !!sel; // équivalents : tri par note uniquement
+  // sous-titre seulement pour les équivalents d'un titre : sa catégorie
+  const subGenre = sel && selGenre && state.genreNames[selGenre];
+  $('#recoSub').hidden = !subGenre;
+  $('#recoSub').textContent = subGenre ? `Même catégorie : ${subGenre}` : '';
+  document.querySelectorAll('[data-sort]').forEach((b) => {
+    const on = b.dataset.sort === state.filters.sort;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+
+  // Recommandations + filtres (animés, version française) + catégorie
+  const raw = sel
+    ? (genreLoading ? [] : recoFor(sel.id).filter((r) => !selGenre || r.genres?.includes(selGenre)))
+    : computeReco();
+  // Équivalents d'un titre : seul le filtre « En français uniquement » reste (coché par défaut)
+  const mineOn = state.filters.mine && state.plats.size > 0;
+  const f = sel ? { noAnime: false, frOnly: state.filters.frOnly, mine: mineOn } : { ...state.filters, mine: mineOn };
+  el.filters.hidden = !raw.length;
+  $('#fAnime').closest('label').hidden = !!sel;
+  $('#fAnime').checked = f.noAnime;
+  $('#fFr').checked = f.frOnly;
+  $('#fMine').closest('label').hidden = !state.plats.size;
+  $('#fMine').checked = f.mine;
+  const base = raw.filter((r) => !(f.noAnime && isAnime(r)));
+
+  // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
+  //  - « En français uniquement » : disponibilité en France
+  //  - catégorie « Histoire vraie » : mots-clés TMDB du titre
+  const g = sel ? null : state.genre[type];
+  const isTrue = g === TRUE_STORY;
+  const pool = g && !isTrue ? base.filter((r) => r.genres?.includes(g)) : base;
+  const okAvail = (r) => {
+    const a = f.frOnly ? availability(r) : true;
+    const m = f.mine ? onMyPlats(r) : true;
+    if (a === false || m === false) return false;
+    return a === undefined || m === undefined ? undefined : true;
+  };
+  const status = (r) => {
+    const a = okAvail(r);
+    const t = isTrue ? trueStory(r) : true;
+    if (a === false || t === false) return false;
+    return a === undefined || t === undefined ? undefined : true;
+  };
+  let unchecked = false, checking = false, checkingWhat = '';
+  if (f.frOnly || f.mine || isTrue) {
+    const win = pool.slice(0, isTrue ? state.recoLimit * 2 + 40 : state.recoLimit + 30);
+    const needFr = f.frOnly || f.mine ? win.filter((r) => okAvail(r) === undefined) : [];
+    const needKw = isTrue ? win.filter((r) => trueStory(r) === undefined && okAvail(r) !== false) : [];
+    if (needFr.length) checkAvailability(needFr);
+    if (needKw.length) checkTrueStory(needKw);
+    checking = needFr.length + needKw.length > 0;
+    checkingWhat = needKw.length ? 'Recherche des histoires vraies…'
+      : f.mine ? 'Recherche sur tes plateformes…' : 'Vérification de la disponibilité en France…';
+    unchecked = pool.some((r) => status(r) === undefined);
+  }
+  const all = f.frOnly || f.mine ? base.filter((r) => okAvail(r) === true) : base;
+
+  const counts = new Map();
+  for (const r of all) for (const id of r.genres || []) if (state.genreNames[id]) counts.set(id, (counts.get(id) || 0) + 1);
+  if (g && !isTrue && !counts.has(g)) state.genre[type] = null;
+  const current = sel ? null : state.genre[type];
+  const trueCount = all.filter((r) => trueStory(r) === true).length;
+  el.genres.hidden = !!sel || !all.length;
+  setHTML(el.genres, `<button class="chip ${current ? '' : 'on'}" data-genre="">Tout <span>${all.length}</span></button>`
+    + `<button class="chip ${isTrue ? 'on' : ''}" data-genre="${TRUE_STORY}">Histoire vraie${trueCount ? ` <span>${trueCount}</span>` : ''}</button>`
+    + [...counts].sort((a, b) => b[1] - a[1]).map(([id, n]) =>
+      `<button class="chip ${current === id ? 'on' : ''}" data-genre="${id}">${esc(state.genreNames[id])} <span>${n}</span></button>`).join(''));
+  const reco = isTrue
+    ? all.filter((r) => trueStory(r) === true)
+    : current ? all.filter((r) => r.genres?.includes(current)) : all;
+
+  const loading = sel ? genreLoading || state.pending.has(k(sel.id)) : [...state.pending].some((p) => p.startsWith(type + ':'));
+  const checkingNote = checking ? `<p class="checking muted">${checkingWhat}</p>` : '';
+  if (reco.length) {
+    const shown = reco.slice(0, state.recoLimit);
+    const more = reco.length - shown.length;
+    setHTML(el.reco, shown.map((i) => tile(i, 'reco')).join('')
+      + checkingNote
+      + (more > 0 || (unchecked && !checking)
+        ? `<button class="btn ghost more" data-more>Afficher plus${more > 0 ? ` (${more})` : ''}</button>`
+        : ''));
+  } else if (loading || checking) {
+    setHTML(el.reco, Array.from({ length: 9 }, () => '<div class="tile"><div class="card skel"></div></div>').join(''));
+  } else {
+    setHTML(el.reco, `<div class="empty">${list.length
+      ? (sel ? 'Aucun équivalent de la même catégorie pour ce titre.'
+        : raw.length ? 'Aucun titre ne correspond à ces filtres.'
+          : !watched(fullList).length ? 'Les recommandations se basent sur tes titres « Déjà vu ». Classe au moins un titre en « Déjà vu ».'
+          : 'Pas encore de recommandations pour ces titres.')
+      : 'Ajoute des films et séries que tu aimes avec la recherche en haut : tes recommandations apparaîtront ici.'}</div>`);
+  }
+}
+
+function renderResults() {
+  const items = state.results;
+  if (!items.length) {
+    el.results.innerHTML = '<div class="empty-search">Aucun résultat</div>';
+    return;
+  }
+  el.results.innerHTML = items.map((i) => {
+    state.index.set(k(i.id, i.type), i);
+    const on = inList(i.id, i.type);
+    return `
+      <div class="res" data-open="${i.id}" data-type="${i.type}" role="button" tabindex="0">
+        ${i.poster ? `<img class="thumb" src="${IMG}w92${i.poster}" srcset="${IMG}w92${i.poster} 1x, ${IMG}w154${i.poster} 2x" width="46" height="69" alt="" loading="lazy" decoding="async">` : '<div class="thumb"></div>'}
+        <div class="meta">
+          <div class="t">${esc(i.title)}</div>
+          <div class="s"><span class="kind">${i.type === 'tv' ? 'Série' : 'Film'}</span> ${i.year || '—'}${i.vote ? ` · <b>★ ${i.vote.toFixed(1)}</b>` : ''}</div>
+        </div>
+        <button class="add ${on ? 'on' : ''}" data-add="${i.id}" data-type="${i.type}" aria-label="${on ? 'Dans ma liste' : 'Ajouter'}">${on ? ICON.check : ICON.plus}</button>
+      </div>`;
+  }).join('');
+}
+
+// ---------- Recherche ----------
+let searchSeq = 0;
+const runSearch = debounce(async () => {
+  const query = el.q.value.trim();
+  if (!query) return;
+  const seq = ++searchSeq;
+  try {
+    // Films ET séries : "Gossip Girl" doit se trouver même depuis l'onglet Films
+    const data = await tmdb('/search/multi', { query, include_adult: false }, { priority: true });
+    if (seq !== searchSeq) return; // une recherche plus récente a été lancée
+    state.results = data.results
+      .filter((r) => r.media_type === 'movie' || r.media_type === 'tv')
+      .slice(0, 15)
+      .map((r) => ({ ...norm(r), type: r.media_type }));
+    renderResults();
+  } catch (e) {
+    if (e.message !== '401') toast('Recherche impossible');
+  }
+}, 250);
+
+function showSearch(on) {
+  if (on) pushLayer('search'); else dropLayer('search');
+  el.results.hidden = !on;
+  applyView();
+  el.clearQ.hidden = !el.q.value;
+}
+
+// Affiche la vue active (Ma liste ou Agenda), masquée pendant une recherche
+function applyView() {
+  const searching = !el.results.hidden;
+  el.home.hidden = searching || state.view === 'agenda';
+  el.agenda.hidden = searching || state.view !== 'agenda';
+}
+
+function closeSearch() {
+  el.q.value = '';
+  searchSeq++;
+  state.results = [];
+  showSearch(false);
+}
+
+el.q.addEventListener('input', () => {
+  const has = !!el.q.value.trim();
+  showSearch(has);
+  if (has) runSearch();
+});
+el.q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSearch(); el.q.blur(); } });
+el.clearQ.addEventListener('click', () => { closeSearch(); el.q.focus(); });
+

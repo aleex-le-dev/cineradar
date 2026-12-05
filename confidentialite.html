@@ -35,13 +35,16 @@
       <p>Quand tu te connectes, Google transmet au site ton <strong>identifiant de compte Google</strong>, ton <strong>nom</strong>, ton <strong>adresse e-mail</strong> et l'adresse de ta <strong>photo de profil</strong>. Ces informations servent uniquement à t'identifier et à afficher ton compte. Elles sont conservées <strong>uniquement sur ton appareil</strong>, dans le cookie de session et le stockage local du navigateur (voir section 5) : aucune base d'utilisateurs n'est tenue sur le serveur.</p>
 
       <h3>Ta liste</h3>
-      <p>Les films et séries que tu ajoutes (identifiant TMDB, titre, année, affiche, note, résumé, genres, statut « À voir », « Déjà vu » ou « À classer », mention d'un import Netflix) sont enregistrés sur le serveur, dans un fichier nommé à partir d'une empreinte chiffrée de ton identifiant Google. Ce fichier ne contient ni ton nom ni ton e-mail.</p>
+      <p>Les films et séries que tu ajoutes (identifiant TMDB, titre, année, affiche, note, résumé, genres, statut « À voir », « Déjà vu » ou « À classer », mention d'un import Netflix, ta note en étoiles et, pour les séries, le dernier épisode vu) sont enregistrés sur le serveur, dans un fichier nommé à partir d'une empreinte chiffrée de ton identifiant Google. Ce fichier ne contient ni ton nom ni ton e-mail.</p>
 
       <h3>Import Netflix</h3>
       <p>Le fichier CSV de ton historique Netflix est lu <strong>directement dans ton navigateur</strong> : il n'est jamais envoyé au serveur. Seuls les titres reconnus sont ajoutés à ta liste. Pour les reconnaître, les titres sont recherchés sur l'API TMDB.</p>
 
-      <h3>Notifications (seulement si tu les actives)</h3>
-      <p>Si tu actives « Me prévenir le jour de la sortie » dans l'Agenda, le serveur garde l'<strong>adresse d'abonnement</strong> fournie par le service de notifications de ton navigateur, et la <strong>liste des prochaines sorties</strong> de tes titres (date, titre, saison ou épisode, affiche), pour t'envoyer une notification le jour J. Le contenu de la notification ne passe pas par ce service : ton appareil vient le lire sur CinéRadar. Ces données sont supprimées quand tu désactives les notifications ou supprimes ton compte.</p>
+      <h3>Mes plateformes</h3>
+      <p>Si tu coches tes abonnements dans « Mes plateformes » (Netflix, Canal+…), cette liste est enregistrée sur le serveur, dans un fichier lié à ton compte de la même façon, pour la retrouver sur tous tes appareils.</p>
+
+      <h3>Notifications (seulement si tu les acceptes)</h3>
+      <p>Si tu acceptes les notifications, le serveur garde l'<strong>adresse d'abonnement</strong> fournie par le service de notifications de ton navigateur, et la <strong>liste des prochaines sorties</strong> de tes titres (date, titre, saison ou épisode, affiche), pour t'envoyer une notification le jour J. Chaque matin, le serveur vérifie aussi les dates de tes titres sur TMDB : seuls les identifiants des films et séries sont envoyés à TMDB, jamais ton nom ni ton e-mail. Le contenu de la notification ne passe pas par ce service : ton appareil vient le lire sur CinéRadar. Ces données sont supprimées quand tu désactives les notifications ou supprimes ton compte.</p>
 
       <h3>Journaux techniques</h3>
       <p>Comme tout hébergeur, PulseHeberg enregistre des journaux de connexion (adresse IP, date, page demandée, navigateur). Ils servent à la sécurité du service et sont conservés selon les obligations légales de l'hébergeur (au plus un an).</p>

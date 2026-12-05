@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 52;                    // affichée dans le menu du compte
+const APP_VERSION = 53;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -49,7 +49,7 @@ const state = {
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
-  filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
+  filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, mine: !!store.get('filters', {}).mine, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
@@ -58,6 +58,7 @@ const state = {
   removed: { movie: {}, tv: {} }, // titres retirés pas encore envoyés au serveur : id -> date (ms)
   gone: { movie: new Set(), tv: new Set() }, // titres retirés volontairement (l'import Netflix ne les remet pas)
   cal: new Set(),                 // évènements déjà ajoutés à Google Agenda : "tv:123:2026-12-06"
+  plats: new Set(store.get('plats', { ids: [] }).ids), // mes plateformes (Netflix, Canal+…)
 };
 
 // ---------- DOM ----------
@@ -214,7 +215,7 @@ function add(item, type = state.type, { silent = false } = {}) {
   delete state.removed[type][item.id];
   state.gone[type].delete(item.id);
   saveLists();
-  if (!silent) toast(`« ${item.title} » ajouté`);
+  if (!silent) { toast(`« ${item.title} » ajouté`); offerPush(); }
   render();
   fetchReco(type, item.id);
   return true;
@@ -308,6 +309,37 @@ function availability(r, type = state.type) {
   return a && Date.now() - a[1] < AVAIL_TTL ? a[0] : undefined;
 }
 
+// ---------- Mes plateformes ----------
+// Reconnues par leur nom chez TMDB / JustWatch (les offres « via Amazon Channel » sont ignorées)
+const PLATFORMS = [
+  ['netflix', 'Netflix', /^netflix/i],
+  ['prime', 'Prime Video', /prime video/i],
+  ['disney', 'Disney+', /^disney/i],
+  ['canal', 'Canal+', /^canal/i],
+  ['max', 'HBO Max', /^(hbo )?max\b/i],
+  ['apple', 'Apple TV+', /^apple tv/i],
+  ['paramount', 'Paramount+', /^paramount/i],
+  ['francetv', 'france.tv', /^france ?\.?tv/i],
+  ['arte', 'Arte', /^arte\b/i],
+  ['tf1', 'TF1+', /^tf1/i],
+  ['m6', 'M6+', /^m6/i],
+  ['crunchyroll', 'Crunchyroll', /crunchyroll/i],
+  ['adn', 'ADN', /^adn\b|animation digital/i],
+];
+const platOf = (name) => (/channel/i.test(name) ? null : PLATFORMS.find(([, , re]) => re.test(name)) || null);
+// nom court pour l'affichage (« Amazon Prime Video with Ads » → « Prime Video »)
+const shortPlat = (name) => platOf(name)?.[1] || name.replace(/\s+(standard\s+)?with\s+ads$/i, '');
+// plateformes où le titre est inclus (abonnement ou gratuit)
+const platIds = (p) => [...new Set(['flatrate', 'free', 'ads'].flatMap((g) => p?.[g] || [])
+  .map((x) => platOf(x.provider_name)?.[0]).filter(Boolean))];
+const isMinePlat = (name) => state.plats.has(platOf(name)?.[0]);
+// sur une de mes plateformes ? undefined tant que ce n'est pas vérifié
+function onMyPlats(r, type = state.type) {
+  const a = avail[k(r.id, type)];
+  if (!a || Date.now() - a[1] >= AVAIL_TTL || !Array.isArray(a[2])) return undefined;
+  return a[2].some((id) => state.plats.has(id));
+}
+
 function checkAvailability(items, type = state.type) {
   for (const r of items) {
     const key = k(r.id, type);
@@ -315,7 +347,7 @@ function checkAvailability(items, type = state.type) {
     availPending.add(key);
     getProviders(type, r.id)
       .then((p) => {
-        avail[key] = [!!p && WATCH_GROUPS.some(([g]) => p[g]?.length), Date.now()];
+        avail[key] = [!!p && WATCH_GROUPS.some(([g]) => p[g]?.length), Date.now(), platIds(p)];
         saveAvailSoon();
       })
       // en cas d'erreur : considéré indisponible pendant 10 min (évite de relancer en boucle)
@@ -364,11 +396,13 @@ function computeReco() {
   const map = new Map();
   for (const it of watched(list)) {
     const c = state.reco[k(it.id)];
-    if (!c) continue;
+    // ma note : 1 étoile = pas de recommandations « dans le même genre », 5 étoiles = elles comptent plus
+    const rw = RATE_WEIGHT[it.rate || 0];
+    if (!c || !rw) continue;
     c.items.forEach((r, pos) => {
       if (mine.has(r.id)) return;
       // TMDB classe ses recommandations par pertinence : la 1re compte 1, la dernière presque 0
-      const w = 1 - pos / c.items.length;
+      const w = (1 - pos / c.items.length) * rw;
       const e = map.get(r.id);
       if (e) { e.hits++; e.score += w; }
       else map.set(r.id, { ...r, hits: 1, score: w });
@@ -378,6 +412,7 @@ function computeReco() {
   return [...map.values()].filter((r) => r.votes >= MIN_VOTES && fitsTaste(r, taste)).sort(recoSort());
 }
 
+const RATE_WEIGHT = [1, 0, 0.5, 1, 1.3, 1.6]; // index = ma note (0 = pas notée)
 // Tri des recommandations : par note, ou par recommandation (titres de la liste qui le proposent et rang TMDB)
 const byScore = (a, b) => b.score - a.score || byRating(a, b);
 const recoSort = () => (state.filters.sort === 'reco' ? byScore : byRating);
@@ -492,6 +527,7 @@ function tile(item, mode, selected = false) {
         ${poster(item)}
         ${item.vote ? `<span class="badge">${item.vote.toFixed(1)}</span>` : ''}
         ${hits}
+        ${mode === 'list' && item.prog?.[0] ? `<span class="prog-badge" title="Dernier épisode vu">S${item.prog[0]} · É${item.prog[1]}</span>` : ''}
         ${act}
       </button>
       <div class="name">${esc(item.title)}</div>
@@ -604,11 +640,14 @@ function renderNow() {
     ? (genreLoading ? [] : recoFor(sel.id).filter((r) => !selGenre || r.genres?.includes(selGenre)))
     : computeReco();
   // Équivalents d'un titre : seul le filtre « En français uniquement » reste (coché par défaut)
-  const f = sel ? { noAnime: false, frOnly: state.filters.frOnly } : state.filters;
+  const mineOn = state.filters.mine && state.plats.size > 0;
+  const f = sel ? { noAnime: false, frOnly: state.filters.frOnly, mine: mineOn } : { ...state.filters, mine: mineOn };
   el.filters.hidden = !raw.length;
   $('#fAnime').closest('label').hidden = !!sel;
   $('#fAnime').checked = f.noAnime;
   $('#fFr').checked = f.frOnly;
+  $('#fMine').closest('label').hidden = !state.plats.size;
+  $('#fMine').checked = f.mine;
   const base = raw.filter((r) => !(f.noAnime && isAnime(r)));
 
   // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
@@ -617,24 +656,31 @@ function renderNow() {
   const g = sel ? null : state.genre[type];
   const isTrue = g === TRUE_STORY;
   const pool = g && !isTrue ? base.filter((r) => r.genres?.includes(g)) : base;
-  const status = (r) => {
+  const okAvail = (r) => {
     const a = f.frOnly ? availability(r) : true;
+    const m = f.mine ? onMyPlats(r) : true;
+    if (a === false || m === false) return false;
+    return a === undefined || m === undefined ? undefined : true;
+  };
+  const status = (r) => {
+    const a = okAvail(r);
     const t = isTrue ? trueStory(r) : true;
     if (a === false || t === false) return false;
     return a === undefined || t === undefined ? undefined : true;
   };
   let unchecked = false, checking = false, checkingWhat = '';
-  if (f.frOnly || isTrue) {
+  if (f.frOnly || f.mine || isTrue) {
     const win = pool.slice(0, isTrue ? state.recoLimit * 2 + 40 : state.recoLimit + 30);
-    const needFr = f.frOnly ? win.filter((r) => availability(r) === undefined) : [];
-    const needKw = isTrue ? win.filter((r) => trueStory(r) === undefined && (!f.frOnly || availability(r) !== false)) : [];
+    const needFr = f.frOnly || f.mine ? win.filter((r) => okAvail(r) === undefined) : [];
+    const needKw = isTrue ? win.filter((r) => trueStory(r) === undefined && okAvail(r) !== false) : [];
     if (needFr.length) checkAvailability(needFr);
     if (needKw.length) checkTrueStory(needKw);
     checking = needFr.length + needKw.length > 0;
-    checkingWhat = needKw.length ? 'Recherche des histoires vraies…' : 'Vérification de la disponibilité en France…';
+    checkingWhat = needKw.length ? 'Recherche des histoires vraies…'
+      : f.mine ? 'Recherche sur tes plateformes…' : 'Vérification de la disponibilité en France…';
     unchecked = pool.some((r) => status(r) === undefined);
   }
-  const all = f.frOnly ? base.filter((r) => availability(r) === true) : base;
+  const all = f.frOnly || f.mine ? base.filter((r) => okAvail(r) === true) : base;
 
   const counts = new Map();
   for (const r of all) for (const id of r.genres || []) if (state.genreNames[id]) counts.set(id, (counts.get(id) || 0) + 1);
@@ -762,6 +808,7 @@ function openSheet(item, type = state.type) {
       <div id="sheetInfo" class="info"><div class="info-skel" aria-hidden="true">${'<span class="skel"></span>'.repeat(6)}</div></div>
       <div id="sheetWatch" class="watch"><span class="muted">Recherche des plateformes…</span></div>
       <div id="sheetCast" class="cast"></div>
+      <div id="sheetMine" class="mine-box">${mineHTML(item.id, type)}</div>
       <div id="sheetActions" class="sheet-actions">${sheetActions(item, type)}</div>
     </div>`;
   el.sheet.classList.add('open');
@@ -791,6 +838,7 @@ function openSheet(item, type = state.type) {
         });
       }
       $('#sheetCast').innerHTML = castHTML(d);
+      setHTML($('#sheetMine'), mineHTML(item.id, type));
     })
     .catch(() => {
       if (el.sheet.dataset.id !== String(item.id)) return;
@@ -821,6 +869,7 @@ function openSheet(item, type = state.type) {
 
 // ---------- Infos détaillées : langue, durée, réalisation, acteurs ----------
 const detailsCache = new Map();
+const detailsData = new Map(); // fiches déjà arrivées (lecture immédiate)
 function getDetails(type, id) {
   const key = k(id, type);
   if (!detailsCache.has(key)) {
@@ -828,6 +877,7 @@ function getDetails(type, id) {
       append_to_response: type === 'tv' ? 'credits,aggregate_credits,videos' : 'credits,videos,release_dates',
       include_video_language: 'fr,en,null', // bandes-annonces en VF, sinon VOSTFR, sinon VO
     }, { priority: true })
+      .then((d) => { detailsData.set(key, d); return d; })
       .catch((e) => { detailsCache.delete(key); throw e; }));
   }
   return detailsCache.get(key);
@@ -974,12 +1024,54 @@ function providersHTML(p) {
         <span class="watch-label">${label}</span>
         <div class="watch-logos">
           ${[...p[g]].sort((a, b) => a.display_priority - b.display_priority).map((s) => `
-            <a href="${esc(p.link)}" target="_blank" rel="noopener" title="${esc(s.provider_name)}">
+            <a href="${esc(p.link)}" target="_blank" rel="noopener" class="${g !== 'rent' && g !== 'buy' && isMinePlat(s.provider_name) ? 'mine' : ''}" title="${esc(s.provider_name)}">
               <img src="${IMG}w92${s.logo_path}" width="42" height="42" alt="${esc(s.provider_name)}" loading="lazy" decoding="async">
             </a>`).join('')}
         </div>
       </div>`).join('')
     + '<p class="watch-credit">Données JustWatch via TMDB</p>';
+}
+
+// ---------- Ma note et où j'en suis (titres de ma liste) ----------
+const listItem = (id, type) => state.lists[type].find((i) => i.id === id) || null;
+function touch(item) { item.u = stamp(); saveLists(); render(); }
+function mineHTML(id, type) {
+  const it = listItem(id, type);
+  if (!it) return '';
+  let html = '';
+  if (it.status === 'seen') {
+    html += `<div class="mine-row"><span class="mine-label">Ma note</span><span class="stars" role="group" aria-label="Ma note">${
+      [1, 2, 3, 4, 5].map((n) => `<button class="star ${n <= (it.rate || 0) ? 'on' : ''}" data-rate="${n}" aria-label="${n} étoile${n > 1 ? 's' : ''}" aria-pressed="${n === it.rate}">★</button>`).join('')
+    }</span></div>`;
+  }
+  if (type === 'tv') {
+    // saisons et nombre d'épisodes : fiche TMDB déjà en cache (sinon, on affiche quand elle arrive)
+    const d = detailsData.get(k(id, type));
+    const seasons = (d?.seasons || []).filter((x) => x.season_number > 0 && x.episode_count > 0);
+    const [s, e] = it.prog || [0, 0];
+    const cur = seasons.find((x) => x.season_number === s);
+    const opt = (v, label, on) => `<option value="${v}" ${on ? 'selected' : ''}>${label}</option>`;
+    html += `<div class="mine-row"><span class="mine-label">Vu jusqu'à</span>`
+      + (seasons.length
+        ? `<select id="progS" aria-label="Saison">${opt(0, 'Pas commencé', !s)}${seasons.map((x) => opt(x.season_number, `Saison ${x.season_number}`, x.season_number === s)).join('')}</select>`
+          + (s ? `<select id="progE" aria-label="Épisode">${Array.from({ length: Math.max(cur?.episode_count || 0, e) }, (_, i) => opt(i + 1, `Épisode ${i + 1}`, i + 1 === e)).join('')}</select>` : '')
+          + `<button class="btn ghost prog-next" data-prog-next>+1 épisode</button>`
+        : `<span class="muted">${s ? `S${s} · É${e}` : '…'}</span>`)
+      + '</div>';
+  }
+  return html;
+}
+// épisode suivant : passe à la saison suivante après le dernier épisode
+function progNext(it, d) {
+  const seasons = (d?.seasons || []).filter((x) => x.season_number > 0 && x.episode_count > 0);
+  let [s, e] = it.prog || [0, 0];
+  if (!s) return [seasons[0]?.season_number || 1, 1];
+  const cur = seasons.find((x) => x.season_number === s);
+  if (cur && e >= cur.episode_count) {
+    const next = seasons.find((x) => x.season_number > s);
+    if (next) return [next.season_number, 1];
+  }
+  return [s, e + 1];
 }
 
 // Bas de la fiche : « À voir » / « Déjà vu » (ajout direct, déjà classé) et « Retirer » si le titre est dans la liste
@@ -1030,6 +1122,29 @@ el.sheet.addEventListener('click', (e) => {
       toast(`« ${item.title} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`);
     }
     setHTML($('#sheetActions'), sheetActions(item, type));
+    setHTML($('#sheetMine'), mineHTML(id, type));
+    offerPush();
+    return;
+  }
+
+  const rb = e.target.closest('[data-rate]');
+  if (rb) {
+    const it = listItem(+el.sheet.dataset.id, el.sheet.dataset.type);
+    if (!it) return;
+    const n = +rb.dataset.rate;
+    it.rate = it.rate === n ? 0 : n; // toucher la même étoile : retire la note
+    touch(it);
+    setHTML($('#sheetMine'), mineHTML(it.id, el.sheet.dataset.type));
+    return;
+  }
+  if (e.target.closest('[data-prog-next]')) {
+    const type = el.sheet.dataset.type;
+    const it = listItem(+el.sheet.dataset.id, type);
+    if (!it) return;
+    it.prog = progNext(it, detailsData.get(k(it.id, type)));
+    touch(it);
+    setHTML($('#sheetMine'), mineHTML(it.id, type));
+    toast(`Vu jusqu'à S${it.prog[0]} · É${it.prog[1]}`);
     return;
   }
 
@@ -1039,6 +1154,16 @@ el.sheet.addEventListener('click', (e) => {
     remove(+t.dataset.toggle, type);
     closeSheet();
   }
+});
+el.sheet.addEventListener('change', (e) => {
+  if (!['progS', 'progE'].includes(e.target.id)) return;
+  const type = el.sheet.dataset.type;
+  const it = listItem(+el.sheet.dataset.id, type);
+  if (!it) return;
+  const s = +$('#progS').value;
+  it.prog = !s ? null : [s, e.target.id === 'progS' ? 1 : +$('#progE').value];
+  touch(it);
+  setHTML($('#sheetMine'), mineHTML(it.id, type));
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
@@ -1525,8 +1650,9 @@ $('#homeLink').addEventListener('click', (e) => {
 // Source : TMDB (prochain épisode diffusé, saisons annoncées, dates de sortie en France).
 const AGENDA_TTL = 12 * 3600 * 1000;             // séries en cours / films à venir : 12 h
 const AGENDA_TTL_DONE = 7 * 24 * 3600 * 1000;    // séries terminées, films déjà sortis : 7 jours
-const agendaCache = store.get('agenda', {});    // "tv:123" -> { t, e: évènement | null, done }
-const saveAgendaSoon = debounce(() => store.set('agenda', agendaCache), 2000);
+localStorage.removeItem('cineradar.agenda'); // ancien cache (dates américaines)
+const agendaCache = store.get('agenda2', {});    // "tv:123" -> { t, e: évènement | null, done }
+const saveAgendaSoon = debounce(() => store.set('agenda2', agendaCache), 2000);
 const agendaPending = new Set();
 const agendaFailed = new Set();                 // échecs : pas de nouvel essai avant le prochain chargement de la page
 
@@ -1538,19 +1664,31 @@ const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }
 const isUpcoming = (s) => { const d = parseDay(s); return !!d && d >= today0(); };
 
 // Prochain évènement d'une série : nouvelle saison, épisode de la saison en cours, ou saison annoncée sans date
+// Séries américaines diffusées le soir (HBO, ABC, AMC…) : c'est la nuit en France, dispo le lendemain.
+// Les plateformes mondiales (Netflix, Prime Video, Disney+…) sortent à la même date partout.
+const GLOBAL_STREAMERS = /^(netflix|prime video|amazon( prime video)?|amazon studios|disney\+|apple tv\+?|hulu|paramount\+|peacock|max|crunchyroll)$/i;
+const nextDay = (s) => {
+  const d = parseDay(s);
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 function tvEvent(d) {
-  const net = d.networks?.[0]?.name || '';
+  const nw = d.networks?.[0] || {};
+  const net = nw.name || '';
+  const late = !GLOBAL_STREAMERS.test(net) && ['US', 'CA'].includes(nw.origin_country);
+  const fr = (date) => (date && late ? nextDay(date) : date ? date.slice(0, 10) : date);
   const seasons = (d.seasons || []).filter((s) => s.season_number > 0);
-  const n = d.next_episode_to_air;
-  if (n?.air_date && isUpcoming(n.air_date)) {
+  // diffusé hier soir aux États-Unis = disponible aujourd'hui en France
+  const n = [late && d.last_episode_to_air, d.next_episode_to_air].find((x) => x?.air_date && isUpcoming(fr(x.air_date)));
+  if (n) {
     const s = seasons.find((x) => x.season_number === n.season_number);
     const kind = n.episode_number === 1 ? (n.season_number === 1 ? 'premiere' : 'season') : 'episode';
-    return { kind, date: n.air_date, season: n.season_number, ep: n.episode_number, eps: s?.episode_count || 0, epName: n.name || '', net };
+    return { kind, date: fr(n.air_date), season: n.season_number, ep: n.episode_number, eps: s?.episode_count || 0, epName: n.name || '', net };
   }
   const last = d.last_episode_to_air?.season_number || 0;
   const next = seasons.filter((s) => s.season_number > last).sort((a, b) => a.season_number - b.season_number)[0];
   if (next) {
-    if (isUpcoming(next.air_date)) return { kind: 'season', date: next.air_date.slice(0, 10), season: next.season_number, ep: 1, eps: next.episode_count || 0, net };
+    if (isUpcoming(fr(next.air_date))) return { kind: 'season', date: fr(next.air_date), season: next.season_number, ep: 1, eps: next.episode_count || 0, net };
     if (!next.air_date) return { kind: 'season', date: null, season: next.season_number, eps: next.episode_count || 0, net };
   }
   if (['Returning Series', 'In Production', 'Planned'].includes(d.status)) return { kind: 'waiting', date: null, season: last + 1, net };
@@ -2226,7 +2364,7 @@ const stamp = () => Date.now() + clockOffset;
 
 // Dernier état connu du serveur, titre par titre : on n'envoie que ce qui a changé sur l'appareil
 const serverSnap = { movie: new Map(), tv: new Map() };
-const sig = (i) => `${i.u || 0}|${i.status || ''}|${i.src || ''}|${(i.genres || []).join(',')}`;
+const sig = (i) => `${i.u || 0}|${i.status || ''}|${i.src || ''}|${(i.genres || []).join(',')}|${i.rate || 0}|${(i.prog || []).join('.')}`;
 function snapServer(lists) {
   for (const t of ['movie', 'tv']) serverSnap[t] = new Map((lists[t] || []).map((i) => [i.id, sig(i)]));
   // copie sur l'appareil : à la prochaine ouverture, l'appli s'affiche tout de suite avec
@@ -2462,6 +2600,7 @@ async function enter(user) {
   if (state.key) autoClassify();
   setTimeout(offerInstall, 4000); // proposition d'installer l'appli, sans gêner l'arrivée
   initPush();
+  pullPrefs();
 }
 
 function renderUser() {
@@ -2613,6 +2752,7 @@ async function boot() {
     const cfg = await withRetry(() => api('config'));
     googleClientId = cfg.clientId || '';
     vapidPub = cfg.vapid || '';
+    cronAt = cfg.cronAt || 0;
   } catch {
     return showOffline();
   }
@@ -2718,7 +2858,7 @@ function restoreNav() {
 boot();
 
 // ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
-for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
+for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly'], ['#fMine', 'mine']]) {
   $(id).addEventListener('change', (e) => {
     state.filters[name] = e.target.checked;
     store.set('filters', state.filters);
@@ -2775,6 +2915,75 @@ $('#installGo').addEventListener('click', async () => {
 $('#installLater').addEventListener('click', () => hideInstall(true));
 $('#installMenu').addEventListener('click', () => { el.userMenu.hidden = true; offerInstall({ force: true }); });
 
+// ---------- Mes plateformes : choix, gardé sur le compte (tous les appareils) ----------
+function setPlats(ids, u = stamp()) {
+  state.plats = new Set(ids);
+  store.set('plats', { ids: [...state.plats], u });
+  render();
+}
+const pushPrefs = debounce(() => {
+  const p = store.get('plats', { ids: [], u: 0 });
+  if (state.user) api('prefs', { plats: p.ids, u: p.u }).catch(() => {});
+}, 800);
+async function pullPrefs() {
+  try {
+    const srv = await api('prefs');
+    const loc = store.get('plats', { ids: [], u: 0 });
+    if ((srv.u || 0) > (loc.u || 0)) setPlats(srv.plats || [], srv.u);
+    else if ((loc.u || 0) > (srv.u || 0)) pushPrefs();
+  } catch { /* hors ligne : choix de l'appareil */ }
+}
+function renderPlats() {
+  setHTML($('#platsList'), PLATFORMS.map(([id, label]) =>
+    `<button type="button" class="chip plat ${state.plats.has(id) ? 'on' : ''}" data-plat="${id}" aria-pressed="${state.plats.has(id)}">${state.plats.has(id) ? '✓ ' : ''}${esc(label)}</button>`).join(''));
+}
+$('#platsBtn').addEventListener('click', () => {
+  el.userMenu.hidden = true;
+  renderPlats();
+  $('#platsDialog').showModal();
+});
+$('#platsList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-plat]');
+  if (!b) return;
+  const ids = new Set(state.plats);
+  ids.has(b.dataset.plat) ? ids.delete(b.dataset.plat) : ids.add(b.dataset.plat);
+  setPlats([...ids]);
+  pushPrefs();
+  renderPlats();
+});
+$('#platsDialog').addEventListener('close', () => {
+  // premier choix : le filtre « Sur mes plateformes » s'active tout seul
+  if (state.plats.size && !store.get('platsSeen', false)) {
+    store.set('platsSeen', true);
+    state.filters.mine = true;
+    store.set('filters', state.filters);
+    render();
+  }
+});
+
+// ---------- Exporter ma liste (tableur) ----------
+$('#csvBtn').addEventListener('click', () => {
+  el.userMenu.hidden = true;
+  const STATUS = { seen: 'Déjà vu', todo: 'À voir', wait: 'À classer' };
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['Type', 'Titre', 'Année', 'Classement', 'Ma note', 'Vu jusqu’à', 'Note TMDB', 'Lien']];
+  for (const type of ['movie', 'tv']) {
+    for (const i of state.lists[type]) {
+      rows.push([type === 'tv' ? 'Série' : 'Film', i.title, i.year, STATUS[i.status] || '', i.rate ? '★'.repeat(i.rate) : '',
+        i.prog?.[0] ? `S${i.prog[0]} · É${i.prog[1]}` : '', i.vote ? i.vote.toFixed(1).replace('.', ',') : '',
+        `https://www.themoviedb.org/${type}/${i.id}`]);
+    }
+  }
+  // point-virgule et BOM : s'ouvre directement dans Excel en français
+  const csv = '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-ma-liste.csv' });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
 // ---------- Notifications le jour de la sortie (vers 9 h, même appli fermée) ----------
 let vapidPub = '';
 let pushSub = null; // abonnement de cet appareil
@@ -2789,17 +2998,8 @@ async function initPush() {
   if (pushSupported()) {
     try { pushSub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); } catch { pushSub = null; }
     if (pushSub && Notification.permission !== 'granted') pushSub = null;
-    // notifications activées par défaut : déjà autorisées → abonnement direct ; sinon on demande
-    // au premier toucher dans l'appli (le navigateur exige un geste), une seule fois par appareil
-    if (!pushSub && Notification.permission === 'granted') return enablePush({ quiet: true });
-    if (!pushSub && Notification.permission === 'default' && !store.get('pushAsked', false)) {
-      const ask = () => {
-        document.removeEventListener('click', ask, true);
-        store.set('pushAsked', true);
-        enablePush();
-      };
-      document.addEventListener('click', ask, true);
-    }
+    // déjà autorisées sur cet appareil : abonnement direct (activées par défaut)
+    if (!pushSub && Notification.permission === 'granted' && vapidPub) return enablePush({ quiet: true });
     if (pushSub) {
       // au cas où le serveur l'aurait oublié (ou refusé avant une correction)
       api('push-sub', { sub: pushSub.toJSON() }).catch((e) => toast(`Notifications : ${e.message}`));
@@ -2807,6 +3007,25 @@ async function initPush() {
     }
   }
   renderNotifBox();
+}
+
+$('#notifBox').addEventListener('click', (e) => { if (e.target.closest('[data-push-on]')) enablePush(); });
+
+// Menu du compte : dernière vérification des sorties par le serveur (tâche planifiée de 9 h)
+let cronAt = 0;
+function renderCronInfo() {
+  const p = $('#cronInfo');
+  if (!p) return;
+  p.hidden = !pushSub;
+  if (!pushSub) return;
+  const at = new Date(cronAt * 1000);
+  const days = Math.round((today0() - new Date(at.getFullYear(), at.getMonth(), at.getDate())) / 86400000);
+  const hm = `${at.getHours()} h ${String(at.getMinutes()).padStart(2, '0')}`;
+  p.classList.toggle('warn', !cronAt || days > 1);
+  p.textContent = !cronAt ? '⚠️ Rappels : la vérification quotidienne n’a encore jamais tourné'
+    : days <= 0 ? `🔔 Sorties vérifiées aujourd’hui à ${hm}`
+    : days === 1 ? `🔔 Sorties vérifiées hier à ${hm}`
+    : `⚠️ Rappels : dernière vérification le ${at.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}, la tâche quotidienne ne tourne plus`;
 }
 
 async function enablePush({ quiet = false } = {}) {
@@ -2844,12 +3063,13 @@ async function pushEventsList() {
   const events = agendaEvents()
     .filter((e) => e.date && e.kind !== 'waiting' && (parseDay(e.date) - today0()) / 86400000 <= 120);
   return Promise.all(events.map(async (e) => {
-    let where = e.net || '';
-    if (!where && e.type === 'movie' && e.kind !== 'cinema') {
-      // film en streaming : plateforme d'abonnement en France (si TMDB la connaît déjà)
-      const p = await withTimeout(getProviders('movie', e.item.id), 4000);
-      where = [...new Set((p?.flatrate || []).map((x) => x.provider_name))].slice(0, 2).join(', ');
+    let where = '';
+    if (e.kind !== 'cinema') {
+      // plateforme d'abonnement en France (Canal+ plutôt que HBO), sinon la chaîne d'origine
+      const p = await withTimeout(getProviders(e.type, e.item.id), 4000);
+      where = [...new Set((p?.flatrate || []).filter((x) => !/channel/i.test(x.provider_name)).map((x) => shortPlat(x.provider_name)))].slice(0, 2).join(', ');
     }
+    where ||= e.net || '';
     return { d: e.date.slice(0, 10), t: e.item.title, l: [notifLabel(e), where].filter(Boolean).join(' · '), p: e.item.poster || '' };
   }));
 }
@@ -2863,6 +3083,20 @@ const pushEventsNow = async (force) => {
 const syncPushEventsSoon = debounce(() => pushEventsNow(false), 3000);
 function syncPushEvents(force = false) { if (force) setTimeout(() => pushEventsNow(true), 3000); else syncPushEventsSoon(); }
 
+// Proposé juste après l'ajout d'un titre (le navigateur exige un geste, et une demande
+// à froid est souvent refusée par réflexe) ; « Plus tard » : reproposé dans 7 jours
+const canAskPush = () => pushSupported() && vapidPub && state.user && Notification.permission === 'default' && !pushSub;
+function offerPush() {
+  if (!canAskPush() || store.get('pushLater', 0) > Date.now() || !$('#installBar').hidden) return;
+  setTimeout(() => { if (canAskPush() && $('#installBar').hidden) $('#pushBar').hidden = false; }, 1200);
+}
+function hidePushBar(later) {
+  $('#pushBar').hidden = true;
+  if (later) store.set('pushLater', Date.now() + 7 * 24 * 3600 * 1000);
+}
+$('#pushGo').addEventListener('click', () => { hidePushBar(false); enablePush(); });
+$('#pushLaterBtn').addEventListener('click', () => hidePushBar(true));
+
 function renderNotifBox() {
   const box = $('#notifBox');
   if (!box) return;
@@ -2873,7 +3107,10 @@ function renderNotifBox() {
     }
   } else if (Notification.permission === 'denied') {
     html = '<p class="notif-hint">🔕 Notifications bloquées pour ce site : autorise-les dans les réglages du navigateur pour être prévenu le jour des sorties.</p>';
+  } else if (!pushSub && vapidPub) {
+    html = '<button class="btn ghost notif-on" data-push-on>🔔 Me prévenir le jour des sorties</button>';
   }
+  renderCronInfo();
   box.hidden = !html;
   setHTML(box, html);
 }

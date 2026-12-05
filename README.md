@@ -29,8 +29,14 @@ Crée une clé gratuite sur <https://www.themoviedb.org/settings/api>, puis au c
 |---|---|
 | `index.html` | Structure de la page |
 | `style.css` | Design, pensé d'abord pour mobile |
-| `app.js` | Appels TMDB, liste, recommandations et tri |
+| `src/*.js` | Code de l'appli, par thème (base, rendu, fiche, gestes, agenda, import, compte et synchro, notifications) |
+| `app.js` | Fichier servi au navigateur, **généré** à partir de `src/` : `node build.cjs` |
+| `api.php` | Compte Google, synchro des listes, notifications (tâche planifiée de 9 h) |
+| `sw.js` | Cache hors ligne et réception des notifications |
+| `tests/` | Tests dans Chrome sans fenêtre avec un faux serveur : `node tests/run.cjs` |
 | `config.example.js` | Modèle de configuration (clé TMDB) |
+
+Après une modification dans `src/`, lancer `node build.cjs` puis `node tests/run.cjs`.
 
 ---
 

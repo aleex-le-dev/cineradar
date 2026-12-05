@@ -92,6 +92,10 @@ function cleanItem(mixed $i): ?array {
         'status' => in_array($i['status'] ?? null, ['seen', 'todo', 'wait'], true) ? $i['status'] : null, // déjà vu / à voir / à classer
         'src' => ($i['src'] ?? null) === 'netflix' ? 'netflix' : null,                         // importé de Netflix
         'u' => is_int($i['u'] ?? null) && $i['u'] > 0 ? $i['u'] : 0,                            // dernière modification (ms)
+        'rate' => is_int($i['rate'] ?? null) && $i['rate'] >= 1 && $i['rate'] <= 5 ? $i['rate'] : 0, // ma note (1 à 5 étoiles)
+        // séries : dernier épisode vu [saison, épisode]
+        'prog' => is_array($i['prog'] ?? null) && count($i['prog']) === 2 && is_int($i['prog'][0]) && is_int($i['prog'][1])
+            && $i['prog'][0] >= 0 && $i['prog'][0] < 1000 && $i['prog'][1] >= 0 && $i['prog'][1] < 10000 ? array_values($i['prog']) : null,
     ];
 }
 
@@ -244,6 +248,7 @@ function vapidKeys(): array {
     return $j;
 }
 
+function prefsFile(array $user, string $secret): string { return substr(dataFile($user, $secret), 0, -4) . '.prefs.php'; }
 function pushFile(array $user, string $secret): string { return substr(dataFile($user, $secret), 0, -4) . '.push.php'; }
 function loadPush(string $f): array { return readGuarded($f) ?? ['subs' => [], 'events' => []]; }
 
@@ -302,13 +307,142 @@ function pushToAll(string $f, array &$p, array $v): int {
     writeGuarded($f, $p);
     return $sent;
 }
+// ---------- Sorties du jour recalculées par le serveur (TMDB) ----------
+// La tâche de 9 h relit les dates sur TMDB pour chaque titre de la liste : si une date a bougé
+// depuis la dernière ouverture de l'appli, la notification reste juste.
+function tmdbKey(): string {
+    static $key = null;
+    if ($key !== null) return $key;
+    $js = (string) @file_get_contents(__DIR__ . '/config.js');
+    return $key = preg_match('/tmdbKey\s*:\s*[\'"]([^\'"]+)[\'"]/', $js, $m) ? $m[1] : '';
+}
+// plusieurs appels TMDB en parallèle (8 à la fois) : clé => réponse décodée, ou null si échec
+function tmdbMulti(array $paths): array {
+    $key = tmdbKey();
+    $out = [];
+    if ($key === '') return array_fill_keys(array_keys($paths), null);
+    foreach (array_chunk($paths, 8, true) as $batch) {
+        $mh = curl_multi_init();
+        $hs = [];
+        foreach ($batch as $k => $path) {
+            $url = 'https://api.themoviedb.org/3' . $path . (str_contains($path, '?') ? '&' : '?') . 'language=fr-FR';
+            $headers = ['Accept: application/json'];
+            if (strlen($key) > 40) $headers[] = 'Authorization: Bearer ' . $key; else $url .= '&api_key=' . urlencode($key);
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => $headers]);
+            curl_multi_add_handle($mh, $ch);
+            $hs[$k] = $ch;
+        }
+        do { $st = curl_multi_exec($mh, $running); if ($running) curl_multi_select($mh, 1.0); } while ($running && $st === CURLM_OK);
+        foreach ($hs as $k => $ch) {
+            $ok = curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200;
+            $j = $ok ? json_decode((string) curl_multi_getcontent($ch), true) : null;
+            $out[$k] = is_array($j) ? $j : null;
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+        }
+        curl_multi_close($mh);
+    }
+    return $out;
+}
+// plateformes d'abonnement en France, noms courts (« Prime Video », « Disney+ »…), 2 au plus
+function frPlatforms(?array $wp): array {
+    $names = [];
+    $list = $wp['results']['FR']['flatrate'] ?? [];
+    usort($list, fn($a, $b) => ($a['display_priority'] ?? 99) <=> ($b['display_priority'] ?? 99));
+    foreach ($list as $x) {
+        $n = (string) ($x['provider_name'] ?? '');
+        if ($n === '' || stripos($n, 'channel') !== false) continue;
+        $n = preg_replace('/\s+(standard\s+)?with\s+ads$/i', '', $n);
+        $n = strtr($n, ['Amazon Prime Video' => 'Prime Video', 'Disney Plus' => 'Disney+', 'Apple TV Plus' => 'Apple TV+', 'Paramount Plus' => 'Paramount+']);
+        $names[$n] = true;
+    }
+    return array_slice(array_keys($names), 0, 2);
+}
+// Séries américaines diffusées le soir (HBO, ABC, AMC…) : c'est la nuit en France, dispo le lendemain.
+// Les plateformes mondiales (Netflix, Prime Video, Disney+…) sortent à la même date partout.
+const GLOBAL_STREAMERS = '/^(netflix|prime video|amazon( prime video)?|amazon studios|disney\+|apple tv\+?|hulu|paramount\+|peacock|max|crunchyroll)$/i';
+function liteTitle(string $type, array $d): array {
+    if ($type === 'tv') {
+        $net = $d['networks'][0] ?? [];
+        $late = !preg_match(GLOBAL_STREAMERS, (string) ($net['name'] ?? '')) && in_array($net['origin_country'] ?? '', ['US', 'CA'], true);
+        $eps = [];
+        foreach (['last_episode_to_air', 'next_episode_to_air'] as $f) {
+            $e = $d[$f] ?? null;
+            if (is_array($e) && !empty($e['air_date'])) $eps[] = [(string) $e['air_date'], (int) $e['season_number'], (int) $e['episode_number']];
+        }
+        return ['eps' => $eps, 'late' => $late, 'net' => (string) ($net['name'] ?? ''), 'fr' => frPlatforms($d['watch/providers'] ?? null),
+            'done' => in_array($d['status'] ?? '', ['Ended', 'Canceled'], true)];
+    }
+    $rel = [];
+    foreach ($d['release_dates']['results'] ?? [] as $r) {
+        if (($r['iso_3166_1'] ?? '') !== 'FR') continue;
+        foreach ($r['release_dates'] ?? [] as $x) if (in_array($x['type'] ?? 0, [2, 3, 4], true)) $rel[] = [substr((string) $x['release_date'], 0, 10), (int) $x['type']];
+    }
+    return ['rel' => $rel, 'date' => (string) ($d['release_date'] ?? ''), 'fr' => frPlatforms($d['watch/providers'] ?? null), 'done' => false];
+}
+function liteEvent(string $type, array $L, string $today): ?string {
+    $where = $L['fr'] ? implode(', ', $L['fr']) : ($L['net'] ?? '');
+    if ($type === 'tv') {
+        foreach ($L['eps'] as [$date, $s, $e]) {
+            $fr = $L['late'] ? date('Y-m-d', strtotime($date . ' +1 day')) : $date;
+            if ($fr !== $today) continue;
+            $what = $e === 1 ? ($s === 1 ? 'Nouvelle série · Saison 1 · Épisode 1' : "Saison $s · Épisode 1") : "Saison $s · Épisode $e";
+            return $what . ($where ? " · $where" : '');
+        }
+        return null;
+    }
+    foreach ($L['rel'] as [$date, $t]) {
+        if ($date !== $today) continue;
+        return $t === 4 ? 'En streaming' . ($where ? " · $where" : '') : 'Au cinéma';
+    }
+    if (!$L['rel'] && $L['date'] === $today) return 'Sortie';
+    return null;
+}
+// sorties du jour pour un compte, à partir de sa liste ; null si TMDB est injoignable
+function computeToday(array $lists, string $today, array &$cache): ?array {
+    $want = [];
+    $minYear = (int) date('Y') - 1;
+    foreach ($lists['tv'] ?? [] as $i) $want['tv:' . $i['id']] = $i;
+    foreach ($lists['movie'] ?? [] as $i) if (($i['year'] ?? '') === '' || (int) $i['year'] >= $minYear) $want['movie:' . $i['id']] = $i;
+    $fetch = [];
+    foreach ($want as $k => $i) {
+        $c = $cache[$k] ?? null;
+        $ttl = !empty($c['L']['done']) ? 7 * 86400 : 6 * 3600; // séries terminées : relues chaque semaine
+        if (!$c || $c['t'] < time() - $ttl) {
+            [$type, $id] = explode(':', $k);
+            $fetch[$k] = "/$type/$id?append_to_response=" . ($type === 'movie' ? 'release_dates,watch/providers' : 'watch/providers');
+        }
+    }
+    $failed = 0;
+    foreach (tmdbMulti($fetch) as $k => $d) {
+        if ($d === null) { $failed++; continue; }
+        $cache[$k] = ['t' => time(), 'L' => liteTitle(explode(':', $k)[0], $d)];
+    }
+    if ($fetch && $failed > count($fetch) / 2) return null; // TMDB en panne : on garde les dates de l'appareil
+    $ev = [];
+    foreach ($want as $k => $i) {
+        if (!isset($cache[$k])) continue;
+        $type = explode(':', $k)[0];
+        $l = liteEvent($type, $cache[$k]['L'], $today);
+        if ($l !== null) $ev[] = ['d' => $today, 't' => (string) $i['title'], 'l' => $l, 'p' => (string) ($i['poster'] ?? '')];
+    }
+    return $ev;
+}
+function loadTmdbCache(): array {
+    $c = readGuarded(DATA_DIR . '/_tmdb.php') ?? [];
+    return array_filter($c, fn($x) => ($x['t'] ?? 0) > time() - 8 * 86400);
+}
+
 function todayParis(): string { return (new DateTimeImmutable('now', new DateTimeZone(PUSH_TZ)))->format('Y-m-d'); }
 function todayNotification(array $p): array {
     if (($p['testAt'] ?? 0) > time() - 300) {
         return ['title' => "🎬 Sortie aujourd'hui", 'body' => 'Film test — Saison 1 · Épisode 1 · Netflix', 'url' => './?view=agenda'];
     }
     $today = todayParis();
-    $ev = array_values(array_filter($p['events'] ?? [], fn($e) => $e['d'] === $today));
+    // calculé par la tâche de 9 h (dates TMDB du jour), sinon les dates envoyées par l'appareil
+    $ev = ($p['today']['d'] ?? '') === $today ? $p['today']['ev']
+        : array_values(array_filter($p['events'] ?? [], fn($e) => $e['d'] === $today));
     if (!$ev) return [];
     // « Sortie aujourd'hui », puis : titre — saison · épisode · plateforme
     $line = fn($e) => $e['t'] . ($e['l'] ? ' — ' . $e['l'] : '');
@@ -323,24 +457,35 @@ function todayNotification(array $p): array {
 // Tâche planifiée (Plesk) : https://…/api.php?action=cron&key=… chaque jour vers 9 h
 if (($_GET['action'] ?? '') === 'cron') {
     if (strlen($SECRET) < 32 || !hash_equals(hash_hmac('sha256', 'cron', $SECRET), (string) ($_GET['key'] ?? ''))) fail('Refusé', 403);
+    set_time_limit(300);
+    ignore_user_abort(true);
     $v = vapidKeys();
     $today = todayParis();
-    $users = 0; $sent = 0;
+    $users = 0; $sent = 0; $fromTmdb = 0;
+    $cache = loadTmdbCache();
     foreach (glob(DATA_DIR . '/*.push.php') ?: [] as $f) {
         $p = loadPush($f);
         if (($p['sent'] ?? '') === $today || !$p['subs']) continue;
-        if (!array_filter($p['events'] ?? [], fn($e) => $e['d'] === $today)) continue;
+        $ev = computeToday(loadLists(substr($f, 0, -strlen('.push.php')) . '.php'), $today, $cache);
+        if ($ev === null) $ev = array_values(array_filter($p['events'] ?? [], fn($e) => $e['d'] === $today));
+        else $fromTmdb++;
+        $p['today'] = ['d' => $today, 'ev' => array_slice($ev, 0, 20)];
+        if (!$ev) { writeGuarded($f, $p); continue; }
         $p['sent'] = $today; // une seule notification par jour, même si la tâche tourne deux fois
         $users++;
         $sent += pushToAll($f, $p, $v);
     }
+    ensureDataDir();
+    writeGuarded(DATA_DIR . '/_tmdb.php', $cache);
+    // dernière exécution : affichée dans le menu du compte (on voit tout de suite si la tâche ne tourne plus)
+    writeGuarded(DATA_DIR . '/_cron.php', ['at' => time(), 'date' => $today, 'users' => $users, 'sent' => $sent, 'tmdb' => $fromTmdb]);
     out(['ok' => true, 'date' => $today, 'users' => $users, 'sent' => $sent]);
 }
 
 // Protection CSRF : en-tête impossible à envoyer depuis un autre site sans CORS
 if (($_SERVER['HTTP_X_CINERADAR'] ?? '') !== '1') fail('Requête refusée', 403);
 
-if ($action === 'config') out(['clientId' => $CLIENT_ID, 'vapid' => vapidKeys()['pub']]);
+if ($action === 'config') out(['clientId' => $CLIENT_ID, 'vapid' => vapidKeys()['pub'], 'cronAt' => (int) (readGuarded(DATA_DIR . '/_cron.php')['at'] ?? 0)]);
 if ($CLIENT_ID === '' || strlen($SECRET) < 32) fail('Serveur non configuré (api-config.php)', 500);
 
 $body = $method === 'POST' ? json_decode((string) file_get_contents('php://input'), true) : null;
@@ -384,6 +529,7 @@ switch ("$method $action") {
             'exporte_le' => date('c'),
             'compte' => publicUser($user),
             'listes' => array_intersect_key(loadLists(dataFile($user, $SECRET)), ['movie' => 1, 'tv' => 1]),
+            'preferences' => readGuarded(prefsFile($user, $SECRET)) ?? [],
         ]);
 
     // RGPD : droit à l'effacement (supprime la liste et ferme la session)
@@ -393,8 +539,28 @@ switch ("$method $action") {
         if (is_file($file) && !unlink($file)) fail('Suppression impossible', 500);
         @unlink($file . '.lock');
         @unlink(pushFile($user, $SECRET)); // abonnements aux notifications et dates de sortie
+        @unlink(prefsFile($user, $SECRET)); // mes plateformes
         setAuthCookie('', time() - 3600);
         out(['ok' => true]);
+
+    // ----- Préférences (mes plateformes), partagées entre les appareils -----
+    case 'GET prefs':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        out(readGuarded(prefsFile($user, $SECRET)) ?? ['plats' => [], 'u' => 0]);
+
+    case 'POST prefs':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $f = prefsFile($user, $SECRET);
+        $cur = readGuarded($f) ?? ['plats' => [], 'u' => 0];
+        $u = is_int($body['u'] ?? null) ? $body['u'] : 0;
+        if ($u > ($cur['u'] ?? 0)) { // le plus récent gagne
+            $plats = array_values(array_unique(array_filter(is_array($body['plats'] ?? null) ? $body['plats'] : [],
+                fn($x) => is_string($x) && preg_match('/^[a-z0-9]{2,20}$/', $x))));
+            $cur = ['plats' => array_slice($plats, 0, 30), 'u' => $u];
+            ensureDataDir();
+            writeGuarded($f, $cur);
+        }
+        out($cur);
 
     // ----- Notifications -----
     case 'POST push-sub':
