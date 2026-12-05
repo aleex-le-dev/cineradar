@@ -41,7 +41,8 @@ const state = {
   selected: { movie: null, tv: null }, // titre de « Ma liste » dont on affiche les équivalents
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
-  filters: store.get('filters', { noAnime: false, frOnly: false }),
+  // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
+  filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
 };
 
