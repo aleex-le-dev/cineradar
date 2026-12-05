@@ -1545,10 +1545,10 @@ main.slide-r { animation: slide-r .28s var(--ease); }
 
 /* Classement sous l'en-tête : le logo et la recherche restent visibles */
 body.deck-open { overflow: hidden; }
-body.deck-open .tabs { visibility: hidden; }
+body.deck-open .tabs, body.deck-open .search-wrap { visibility: hidden; }
 .deck {
-  z-index: 19;                     /* sous la barre de recherche (20) et le menu du compte */
-  padding-top: 4px;
+  z-index: 19;                     /* sous le menu du compte */
+  padding-top: 8px;
   background: var(--bg);
 }
 .user-menu { z-index: 48; }

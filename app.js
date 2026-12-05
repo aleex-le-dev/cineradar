@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 32;                    // affichée dans le menu du compte
+const APP_VERSION = 33;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -714,7 +714,6 @@ function closeSearch() {
 
 el.q.addEventListener('input', () => {
   const has = !!el.q.value.trim();
-  if (has) closeDeck(); // une recherche passe devant le classement
   showSearch(has);
   if (has) runSearch();
 });
@@ -1139,10 +1138,10 @@ function openDeck(type = state.type) {
   renderDeck();
 }
 
-// Le classement s'affiche sous le logo et la barre de recherche, qui restent visibles
+// Le classement s'affiche sous le logo, qui reste visible (la recherche est masquée)
 function placeDeck() {
   if (deck.el.hidden) return;
-  deck.el.style.top = Math.max(0, Math.round(document.querySelector('.search-wrap').getBoundingClientRect().bottom - 6)) + 'px';
+  deck.el.style.top = Math.max(0, Math.round(document.querySelector('header.top').getBoundingClientRect().bottom)) + 'px';
 }
 window.addEventListener('resize', placeDeck);
 
