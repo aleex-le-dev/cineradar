@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -114,12 +114,14 @@
         <h2>Ma liste</h2>
         <span class="row-tools">
           <span id="listCount" class="muted"></span>
+          <button id="gridToggle" class="text-btn ghost-btn" hidden aria-pressed="false">Tout voir</button>
           <button id="clearList" class="text-btn" hidden>Vider</button>
         </span>
       </div>
       <div id="listFilter" class="chips list-filter" hidden></div>
       <p id="pickHint" class="pick-hint muted" hidden>Touche un titre pour voir ses équivalents</p>
       <div id="myList" class="rail"></div>
+      <div id="listProgress" class="list-progress" hidden><span></span></div>
 
       <!-- Titre sélectionné : lui seul à gauche, ses recommandations à droite -->
       <div id="recoZone" class="reco-zone">
@@ -265,6 +267,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>

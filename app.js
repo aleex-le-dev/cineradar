@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 23;                    // affichée dans le menu du compte
+const APP_VERSION = 24;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -52,6 +52,7 @@ const state = {
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
+  listGrid: store.get('listGrid', false), // Ma liste en grille (« Tout voir ») plutôt qu'en rangée
   undo: null,                     // suppressions annulables une par une : { type, steps: [[items]…] }
   removed: { movie: {}, tv: {} }, // titres retirés pas encore envoyés au serveur : id -> date (ms)
   gone: { movie: new Set(), tv: new Set() }, // titres retirés volontairement (l'import Netflix ne les remet pas)
@@ -512,6 +513,12 @@ function renderNow() {
   const fullList = [...state.lists[type]].sort((a, b) => (b.status === 'wait') - (a.status === 'wait') || byRating(a, b));
   el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
   $('#clearList').hidden = !fullList.length;
+  // « Tout voir » : la rangée devient une grille (pratique sur mobile avec une grande liste)
+  const gridOn = state.listGrid && fullList.length > 3;
+  $('#gridToggle').hidden = fullList.length <= 3;
+  $('#gridToggle').textContent = gridOn ? 'Réduire' : 'Tout voir';
+  $('#gridToggle').setAttribute('aria-pressed', gridOn);
+  el.myList.classList.toggle('as-grid', gridOn);
 
   // Filtre de Ma liste : Tout / À voir / Déjà vu
   const lf = state.listFilter[type];
@@ -544,6 +551,7 @@ function renderNow() {
       ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   $('#pickHint').hidden = !list.length || !!sel;
+  requestAnimationFrame(updateListProgress);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
   $('#recoTitle').textContent = sel ? 'Équivalents' : 'Pour toi';
@@ -1062,6 +1070,32 @@ function selectItem(id) {
 }
 
 $('#recoReset').addEventListener('click', () => selectItem(null));
+
+// « Tout voir » / « Réduire »
+$('#gridToggle').addEventListener('click', () => {
+  state.listGrid = !state.listGrid;
+  store.set('listGrid', state.listGrid);
+  render();
+  if (!state.listGrid) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, el.home.offsetTop - 84), behavior: 'smooth' }));
+});
+
+// Mobile : fine ligne de progression sous la rangée (où on en est, et quand on arrive au bout)
+function updateListProgress() {
+  const r = el.myList;
+  const bar = $('#listProgress');
+  const max = r.scrollWidth - r.clientWidth;
+  const show = !r.classList.contains('as-grid') && max > 4 && !el.home.hidden;
+  bar.hidden = !show;
+  if (!show) return;
+  const size = Math.max(12, (r.clientWidth / r.scrollWidth) * 100);
+  const pos = Math.min(1, Math.max(0, r.scrollLeft / max)) * (100 - size);
+  const thumb = bar.firstElementChild;
+  thumb.style.width = size + '%';
+  thumb.style.transform = `translateX(${(pos / size) * 100}%)`;
+  bar.classList.toggle('end', r.scrollLeft >= max - 4);
+}
+el.myList.addEventListener('scroll', () => requestAnimationFrame(updateListProgress), { passive: true });
+window.addEventListener('resize', () => requestAnimationFrame(updateListProgress));
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const view = b.dataset.view || 'list';
