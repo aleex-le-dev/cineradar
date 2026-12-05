@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 14;                    // affichée dans le menu du compte
+const APP_VERSION = 15;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -321,11 +321,14 @@ function checkTrueStory(items, type = state.type) {
   }
 }
 
+// Sources des recommandations : seulement les titres « Déjà vu » (un titre « À voir » n'est pas encore un goût)
+const watched = (list) => list.filter((i) => i.status !== 'todo');
+
 function computeReco() {
   const list = state.lists[state.type];
-  const mine = new Set(list.map((i) => i.id));
+  const mine = new Set(list.map((i) => i.id)); // aucun titre de la liste n'est recommandé, « À voir » compris
   const map = new Map();
-  for (const it of list) {
+  for (const it of watched(list)) {
     const c = state.reco[k(it.id)];
     if (!c) continue;
     c.items.forEach((r, pos) => {
@@ -337,7 +340,7 @@ function computeReco() {
       else map.set(r.id, { ...r, hits: 1, score: w });
     });
   }
-  const taste = tasteProfile(list);
+  const taste = tasteProfile(watched(list));
   return [...map.values()].filter((r) => r.votes >= MIN_VOTES && fitsTaste(r, taste)).sort(recoSort());
 }
 
@@ -585,7 +588,9 @@ function renderNow() {
   } else {
     setHTML(el.reco, `<div class="empty">${list.length
       ? (sel ? 'Aucun équivalent de la même catégorie pour ce titre.'
-        : raw.length ? 'Aucun titre ne correspond à ces filtres.' : 'Pas encore de recommandations pour ces titres.')
+        : raw.length ? 'Aucun titre ne correspond à ces filtres.'
+          : !watched(fullList).length ? 'Les recommandations se basent sur tes titres « Vu ». Classe au moins un titre en « Vu ».'
+          : 'Pas encore de recommandations pour ces titres.')
       : 'Tes recommandations apparaîtront ici, triées par note.'}</div>`);
   }
 }
@@ -1190,7 +1195,7 @@ function topGenres(list, n = 3) {
 }
 
 async function loadUpcoming() {
-  const sig = ['movie', 'tv'].map((t) => topGenres(state.lists[t]).join(',')).join('/');
+  const sig = ['movie', 'tv'].map((t) => topGenres(watched(state.lists[t])).join(',')).join('/');
   if (upcomingLoading || (upcoming && upcoming.sig === sig && Date.now() - upcoming.t < UPCOMING_TTL)) return;
   upcomingLoading = true;
   try {
@@ -1199,8 +1204,9 @@ async function loadUpcoming() {
     const to = iso(new Date(Date.now() + 150 * 86400000)); // 5 prochains mois
     const res = { t: Date.now(), sig, movie: [], tv: [] };
     for (const type of ['movie', 'tv']) {
-      const list = state.lists[type];
+      const list = watched(state.lists[type]);
       if (!list.length) continue;
+      const mine = new Set(state.lists[type].map((i) => i.id));
       const params = type === 'movie'
         // films qui sortent au cinéma en France
         ? { region: 'FR', with_release_type: '2|3', 'release_date.gte': from, 'release_date.lte': to, sort_by: 'popularity.desc', include_adult: false }
@@ -1211,7 +1217,6 @@ async function loadUpcoming() {
       const pages = await Promise.all([1, 2].map((page) =>
         tmdb(`/discover/${type}`, { ...params, page }).catch(() => ({ results: [] }))));
       const taste = tasteProfile(list);
-      const mine = new Set(list.map((i) => i.id));
       const seen = new Set();
       res[type] = pages.flatMap((p) => p.results).map(norm)
         .filter((r) => r.poster && !mine.has(r.id) && !seen.has(r.id) && seen.add(r.id) && fitsTaste(r, taste))
