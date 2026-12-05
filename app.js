@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 38;                    // affichée dans le menu du compte
+const APP_VERSION = 39;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -44,9 +44,9 @@ const state = {
   results: [],
   recoLimit: RECO_PAGE,
   selected: { movie: null, tv: null }, // titre de « Ma liste » dont on affiche les équivalents
-  section: 'reco',                // page d'accueil : « Tes recommandations » ; l'autre : « Ma liste »
+  section: 'reco',                // page d'accueil : « Pour toi » ; l'autre : « Ma liste »
   listFilter: { movie: 'all', tv: 'all' }, // filtre de Ma liste : all / todo (à voir) / seen (déjà vu)
-  genre: { movie: null, tv: null },   // catégorie choisie dans « Tes recommandations »
+  genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
   filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
@@ -516,7 +516,7 @@ function renderNow() {
   if (!deck.el.hidden) deckSync();
   if (agendaOn) return renderAgenda();
 
-  // Deux pages : « Tes recommandations » (recommandations, accueil) et « Ma liste »
+  // Deux pages : « Pour toi » (recommandations, accueil) et « Ma liste »
   const onList = state.section === 'list';
   document.querySelectorAll('#homeSeg [data-sec]').forEach((b) => {
     const on = b.dataset.sec === state.section;
@@ -580,7 +580,9 @@ function renderNow() {
   requestAnimationFrame(updateListProgress);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
-  $('#recoTitle').textContent = sel ? 'Équivalents' : 'Tes recommandations';
+  // le sélecteur en haut nomme déjà la page : titre seulement pour les équivalents d'un titre
+  $('#recoTitle').textContent = sel ? 'Équivalents' : '';
+  $('#recoTitle').closest('.row-head').hidden = !sel;
   $('#recoReset').hidden = !sel;
   // Titre sélectionné : aucun filtre, uniquement des recommandations de sa catégorie principale
   const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
@@ -1406,7 +1408,7 @@ document.querySelector('main').addEventListener('touchend', (e) => {
   panel.addEventListener('touchcancel', release);
 }
 
-// « Tes recommandations » / « Ma liste »
+// « Pour toi » / « Ma liste »
 function setSection(sec) {
   if (state.section === sec) return window.scrollTo({ top: 0, behavior: 'smooth' });
   state.section = sec;
@@ -2482,7 +2484,7 @@ async function boot() {
 
 boot();
 
-// ---------- Filtres de « Tes recommandations » (mémorisés sur l'appareil) ----------
+// ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
 for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
   $(id).addEventListener('change', (e) => {
     state.filters[name] = e.target.checked;

@@ -1594,3 +1594,5 @@ body.deck-open .tabs, body.deck-open .search-wrap { visibility: hidden; }
   opacity: 1;
   font-variant-numeric: tabular-nums;
 }
+/* titre lu par les lecteurs d'écran, invisible (le sélecteur le montre déjà) */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
