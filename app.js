@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 36;                    // affichée dans le menu du compte
+const APP_VERSION = 37;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -257,9 +257,14 @@ function remove(id, type = state.type) {
 // (un titre, ou toute la liste vidée). Le bouton disparaît 5 s après la dernière action.
 const UNDO_MS = 5000;
 let undoTimer;
+// décompte 5 → 1 affiché sur le bouton, puis il disparaît
 function armUndo() {
-  clearTimeout(undoTimer);
-  undoTimer = setTimeout(() => { state.undo = null; render(); }, UNDO_MS);
+  clearInterval(undoTimer);
+  state.undoUntil = Date.now() + UNDO_MS;
+  undoTimer = setInterval(() => {
+    if (Date.now() >= state.undoUntil) { clearInterval(undoTimer); state.undo = null; }
+    render();
+  }, 250);
 }
 function offerUndo(type, items) {
   const steps = state.undo?.type === type ? state.undo.steps : [];
@@ -271,7 +276,7 @@ function undoLast() {
   if (!u?.steps.length) return;
   const items = u.steps.pop();
   if (u.steps.length) armUndo();
-  else { state.undo = null; clearTimeout(undoTimer); }
+  else { state.undo = null; clearInterval(undoTimer); }
   restore(items, u.type);
 }
 
@@ -547,7 +552,7 @@ function renderNow() {
     + (undo ? (() => {
       const last = undo[undo.length - 1];
       const what = last.length > 1 ? `les ${last.length} titres retirés` : `« ${esc(last[0].title)} »`;
-      return `<button class="chip undo" data-undo title="Remettre ${what} dans ta liste">↶ Annuler${undo.length > 1 ? ` <span>${undo.length}</span>` : ''}</button>`;
+      return `<button class="chip undo" data-undo title="Remettre ${what} dans ta liste">↶ Annuler <span class="cd">${Math.max(1, Math.ceil((state.undoUntil - Date.now()) / 1000))}</span></button>`;
     })() : ''));
   // Bandeau « N titres à classer » : ouvre les cartes à glisser
   const banner = $('#classifyBanner');
