@@ -97,6 +97,17 @@ function cleanItem(mixed $i): ?array {
 
 const TOMBSTONE_DAYS = 180;
 
+// Titres retirés volontairement (pour qu'un import Netflix ne les remette pas)
+function goneIds(mixed $del): array {
+    $out = [];
+    foreach (['movie', 'tv'] as $t) {
+        $ids = [];
+        foreach ((array) (((array) $del)[$t] ?? []) as $id => $ts) if (ctype_digit((string) $id)) $ids[] = (int) $id;
+        $out[$t] = $ids;
+    }
+    return $out;
+}
+
 // Évènements déjà ajoutés à Google Agenda ("tv:123:2026-12-06"), oubliés 60 jours après leur date
 function cleanCal(array $keys): array {
     $min = date('Y-m-d', time() - 60 * 86400);
@@ -151,7 +162,7 @@ function saveLists(string $file, mixed $lists, mixed $removed, mixed $cal = []):
         $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
         file_put_contents($tmp, GUARD . json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
         rename($tmp, $file); // écriture atomique
-        return ['movie' => $out['movie'], 'tv' => $out['tv'], 'cal' => $out['cal']];
+        return ['movie' => $out['movie'], 'tv' => $out['tv'], 'cal' => $out['cal'], 'gone' => goneIds($out['del'])];
     } finally {
         if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
     }
@@ -220,7 +231,7 @@ switch ("$method $action") {
         if (is_file($file)) @touch($file); // date de dernière activité (durée de conservation)
         purgeInactive();
         $l = loadLists($file);
-        out(['movie' => $l['movie'] ?? [], 'tv' => $l['tv'] ?? [], 'cal' => $l['cal'] ?? []]);
+        out(['movie' => $l['movie'] ?? [], 'tv' => $l['tv'] ?? [], 'cal' => $l['cal'] ?? [], 'gone' => goneIds($l['del'] ?? [])]);
 
     case 'POST save':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);

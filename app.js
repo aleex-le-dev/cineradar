@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 21;                    // affichée dans le menu du compte
+const APP_VERSION = 22;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -54,6 +54,7 @@ const state = {
   agendaFilter: 'all',            // all / season / episode / movie
   undo: null,                     // suppressions annulables une par une : { type, steps: [[items]…] }
   removed: { movie: {}, tv: {} }, // titres retirés pas encore envoyés au serveur : id -> date (ms)
+  gone: { movie: new Set(), tv: new Set() }, // titres retirés volontairement (l'import Netflix ne les remet pas)
   cal: new Set(),                 // évènements déjà ajoutés à Google Agenda : "tv:123:2026-12-06"
 };
 
@@ -115,7 +116,7 @@ function toast(msg, action = null) {
 function restore(items, type) {
   const now = Date.now();
   const back = items.filter((i) => !inList(i.id, type)).map((i) => ({ ...i, u: now }));
-  for (const i of back) delete state.removed[type][i.id];
+  for (const i of back) { delete state.removed[type][i.id]; state.gone[type].delete(i.id); }
   state.lists[type].push(...back);
   saveLists();
   render();
@@ -209,6 +210,7 @@ function add(item, type = state.type, { silent = false } = {}) {
   // (import Netflix : « Déjà vu » ; ajout depuis l'agenda « À venir » : « À voir »)
   state.lists[type].push({ ...item, status: item.status || 'wait', u: Date.now() });
   delete state.removed[type][item.id];
+  state.gone[type].delete(item.id);
   saveLists();
   if (!silent) toast(`« ${item.title} » ajouté`);
   render();
@@ -232,16 +234,17 @@ function setStatus(id, status, type = state.type) {
 function markNetflix(type, id) {
   const item = state.lists[type].find((i) => i.id === id);
   if (!item) return;
+  const before = item.src + item.status;
   item.src = 'netflix';
   if (!item.status || item.status === 'wait') item.status = 'seen'; // vu sur Netflix
-  item.u = Date.now();
+  if (item.src + item.status !== before) item.u = Date.now();
   saveLists();
 }
 
 function remove(id, type = state.type) {
   const item = state.lists[type].find((i) => i.id === id);
   state.lists[type] = state.lists[type].filter((i) => i.id !== id);
-  if (item) state.removed[type][id] = Date.now(); // les autres appareils le retireront aussi
+  if (item) { state.removed[type][id] = Date.now(); state.gone[type].add(id); } // les autres appareils le retireront aussi
   saveLists();
   saveReco();
   if (item) { offerUndo(type, [item]); toast(`« ${item.title} » retiré`); }
@@ -1641,11 +1644,13 @@ el.impGo.addEventListener('click', async () => {
   let done = 0;
   const added = { movie: 0, tv: 0 };
   const missing = [];
+  let skipped = 0; // titres que tu avais retirés de ta liste : pas remis
 
   await Promise.all(candidates.map(async (c) => {
     try {
       const m = await matchCandidate(c);
-      if (m) {
+      if (m && state.gone[m.type].has(m.item.id) && !inList(m.item.id, m.type)) skipped++;
+      else if (m) {
         // vient de l'historique Netflix : déjà vu
         if (add({ ...m.item, src: 'netflix', status: 'seen' }, m.type, { silent: true })) added[m.type]++;
         else markNetflix(m.type, m.item.id); // déjà dans la liste : on ajoute juste l'icône et le statut
@@ -1663,7 +1668,8 @@ el.impGo.addEventListener('click', async () => {
   el.impResult.innerHTML = `
     <p class="big">${total} titre${total > 1 ? 's' : ''} ajouté${total > 1 ? 's' : ''}</p>
     <p class="muted">${added.movie} film${added.movie > 1 ? 's' : ''} · ${added.tv} série${added.tv > 1 ? 's' : ''}
-      ${total < candidates.length - missing.length ? ' · les autres étaient déjà dans ta liste' : ''}</p>
+      ${total + skipped < candidates.length - missing.length ? ' · les autres étaient déjà dans ta liste' : ''}</p>
+    ${skipped ? `<p class="muted">${skipped} titre${skipped > 1 ? 's' : ''} que tu avais retiré${skipped > 1 ? 's' : ''} de ta liste ${skipped > 1 ? 'n’ont pas été remis' : 'n’a pas été remis'}.</p>` : ''}
     ${missing.length ? `
       <details>
         <summary>${missing.length} non trouvé${missing.length > 1 ? 's' : ''} sur TMDB</summary>
@@ -1733,13 +1739,13 @@ $('#clearList').addEventListener('click', async () => {
   const what = type === 'movie' ? `${n} film${n > 1 ? 's' : ''}` : `${n} série${n > 1 ? 's' : ''}`;
   const ok = await askConfirm({
     title: type === 'movie' ? 'Vider ta liste de films ?' : 'Vider ta liste de séries ?',
-    text: `Tes ${what} seront ${type === 'movie' ? 'retirés' : 'retirées'} de ta liste. Tu pourras annuler pendant 5 secondes.`,
+    text: `Tes ${what} seront ${type === 'movie' ? 'retirés' : 'retirées'} de ta liste.`,
     ok: 'Vider',
   });
   if (!ok || state.lists[type].length === 0) return;
   const now = Date.now();
   const removed = state.lists[type];
-  for (const i of removed) state.removed[type][i.id] = now;
+  for (const i of removed) { state.removed[type][i.id] = now; state.gone[type].add(i.id); }
   state.lists[type] = [];
   saveLists();
   saveReco();
@@ -1813,6 +1819,7 @@ async function flushLists({ keepalive = false } = {}) {
 
 // Remplace la liste locale par celle du serveur (sans redessiner si rien n'a changé)
 function adoptLists(lists) {
+  if (lists.gone) for (const t of ['movie', 'tv']) state.gone[t] = new Set(lists.gone[t] || []);
   if (Array.isArray(lists.cal)) {
     const cal = new Set(lists.cal);
     if (cal.size !== state.cal.size || [...cal].some((x) => !state.cal.has(x))) { state.cal = cal; render(); }
@@ -1924,6 +1931,7 @@ async function enter(user) {
   state.user = user;
   state.lists = { movie: lists.movie || [], tv: lists.tv || [] };
   state.cal = new Set(lists.cal || []);
+  for (const t of ['movie', 'tv']) state.gone[t] = new Set(lists.gone?.[t] || []);
   syncedAt = Date.now();
 
   // Première connexion : on reprend la liste créée sans compte sur cet appareil
