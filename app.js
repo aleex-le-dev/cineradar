@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 15;                    // affichée dans le menu du compte
+const APP_VERSION = 16;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -52,6 +52,7 @@ const state = {
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
+  undo: null,                     // dernières suppressions annulables : { type, items }
   removed: { movie: {}, tv: {} }, // titres retirés pas encore envoyés au serveur : id -> date (ms)
   cal: new Set(),                 // évènements déjà ajoutés à Google Agenda : "tv:123:2026-12-06"
 };
@@ -112,6 +113,8 @@ function toast(msg, action = null) {
 // Annuler une suppression : les titres reviennent avec leur classement (date de modification récente,
 // pour l'emporter sur la suppression déjà envoyée aux autres appareils)
 function restore(items, type) {
+  state.undo = null;
+  clearTimeout(undoTimer);
   const now = Date.now();
   const back = items.filter((i) => !inList(i.id, type)).map((i) => ({ ...i, u: now }));
   for (const i of back) delete state.removed[type][i.id];
@@ -242,8 +245,17 @@ function remove(id, type = state.type) {
   if (item) state.removed[type][id] = Date.now(); // les autres appareils le retireront aussi
   saveLists();
   saveReco();
-  if (item) toast(`« ${item.title} » retiré`, { label: 'Annuler', run: () => restore([item], type) });
+  if (item) { offerUndo(type, [item]); toast(`« ${item.title} » retiré`); }
   render();
+}
+
+// « Annuler » à côté des filtres de Ma liste : les suppressions récentes s'additionnent pendant 60 s
+let undoTimer;
+function offerUndo(type, items) {
+  const prev = state.undo?.type === type ? state.undo.items : [];
+  state.undo = { type, items: [...prev, ...items] };
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => { state.undo = null; render(); }, 60000);
 }
 
 function toggle(item, type = state.type) {
@@ -488,9 +500,11 @@ function renderNow() {
   const lf = state.listFilter[type];
   const nTodo = fullList.filter((i) => i.status === 'todo').length;
   const nSeen = fullList.filter((i) => i.status === 'seen').length;
-  $('#listFilter').hidden = !fullList.length;
-  setHTML($('#listFilter'), [['all', 'Tout', fullList.length], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
-    .map(([v, label, n]) => `<button class="chip ${lf === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join(''));
+  const undo = state.undo?.type === type ? state.undo.items : null;
+  $('#listFilter').hidden = !fullList.length && !undo;
+  setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
+    .map(([v, label, n]) => `<button class="chip ${lf === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
+    + (undo ? `<button class="chip undo" data-undo title="Remettre ${undo.length > 1 ? `les ${undo.length} titres retirés` : `« ${esc(undo[0].title)} »`} dans ta liste">↶ Annuler${undo.length > 1 ? ` <span>${undo.length}</span>` : ''}</button>` : ''));
   const list = lf === 'all' ? fullList : fullList.filter((i) => i.status === lf);
   const sel = selectedItem();
   // Ma liste reste en haut. Titre sélectionné : sous la liste, lui seul à gauche et ses recommandations à droite.
@@ -966,6 +980,9 @@ document.querySelector('main').addEventListener('click', (e) => {
     state.recoLimit += RECO_PAGE;
     return render();
   }
+
+  // Ma liste : annuler les dernières suppressions
+  if (e.target.closest('[data-undo]')) return state.undo && restore(state.undo.items, state.undo.type);
 
   // Ma liste : filtre Tout / À voir / Déjà vu
   const lfBtn = e.target.closest('[data-lf]');
@@ -1684,7 +1701,8 @@ $('#clearList').addEventListener('click', () => {
   saveLists();
   saveReco();
   render();
-  toast('Liste vidée', { label: 'Annuler', run: () => restore(removed, type) });
+  offerUndo(type, removed);
+  toast('Liste vidée');
 });
 
 // ---------- Compte : connexion Google + liste sur le serveur (api.php) ----------
