@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 48;                    // affichée dans le menu du compte
+const APP_VERSION = 49;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -1585,7 +1585,7 @@ function agendaFetch(type, item) {
       saveAgendaSoon();
     })
     .catch(() => agendaFailed.add(key))
-    .finally(() => { agendaPending.delete(key); if (state.view === 'agenda') render(); });
+    .finally(() => { agendaPending.delete(key); if (state.view === 'agenda') render(); syncPushEvents(); });
 }
 
 function agendaEvents() {
@@ -2461,6 +2461,7 @@ async function enter(user) {
   restoreNav();
   if (state.key) autoClassify();
   setTimeout(offerInstall, 4000); // proposition d'installer l'appli, sans gêner l'arrivée
+  initPush();
 }
 
 function renderUser() {
@@ -2609,7 +2610,9 @@ function hideSplash() { $('#splash')?.remove(); }
 async function boot() {
   startFromCache();
   try {
-    googleClientId = (await withRetry(() => api('config'))).clientId || '';
+    const cfg = await withRetry(() => api('config'));
+    googleClientId = cfg.clientId || '';
+    vapidPub = cfg.vapid || '';
   } catch {
     return showOffline();
   }
@@ -2676,6 +2679,11 @@ function saveNav() {
 window.addEventListener('pagehide', saveNav);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNav(); });
 
+// ouverture depuis une notification : directement sur l'Agenda
+if (new URLSearchParams(location.search).get('view') === 'agenda') {
+  sessionStorage.setItem(NAV_KEY, JSON.stringify({ ...(JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null') || {}), view: 'agenda', q: '', sheet: null, y: 0 }));
+  history.replaceState(history.state, '', location.pathname);
+}
 let savedNav = null;
 try { savedNav = JSON.parse(sessionStorage.getItem(NAV_KEY)); } catch { /* rien */ }
 if (savedNav) {
@@ -2766,6 +2774,126 @@ $('#installGo').addEventListener('click', async () => {
 });
 $('#installLater').addEventListener('click', () => hideInstall(true));
 $('#installMenu').addEventListener('click', () => { el.userMenu.hidden = true; offerInstall({ force: true }); });
+
+// ---------- Notifications le jour de la sortie (vers 9 h, même appli fermée) ----------
+let vapidPub = '';
+let pushSub = null; // abonnement de cet appareil
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && location.protocol === 'https:';
+const b64ToBytes = (s) => {
+  const raw = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+};
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+async function initPush() {
+  if (pushSupported()) {
+    try { pushSub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); } catch { pushSub = null; }
+    if (pushSub && Notification.permission !== 'granted') pushSub = null;
+    if (pushSub) {
+      api('push-sub', { sub: pushSub.toJSON() }).catch(() => {}); // au cas où le serveur l'aurait oublié
+      setTimeout(() => { agendaEvents(); syncPushEvents(true); }, 4000); // charge les dates de la liste
+    }
+  }
+  renderNotifBox();
+}
+
+async function enablePush() {
+  try {
+    if (await Notification.requestPermission() !== 'granted') {
+      renderNotifBox();
+      return toast('Notifications refusées : autorise-les dans les réglages du navigateur');
+    }
+    const reg = await navigator.serviceWorker.ready;
+    pushSub = await reg.pushManager.getSubscription()
+      || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(vapidPub) });
+    await api('push-sub', { sub: pushSub.toJSON() });
+    agendaEvents();
+    syncPushEvents(true);
+    toast('C’est activé : notification le jour des sorties, vers 9 h');
+  } catch {
+    pushSub = null;
+    toast('Impossible d’activer les notifications sur cet appareil');
+  }
+  renderNotifBox();
+}
+
+async function disablePush() {
+  const sub = pushSub;
+  pushSub = null;
+  renderNotifBox();
+  try {
+    await api('push-unsub', { endpoint: sub?.endpoint || '' });
+    await sub?.unsubscribe();
+  } catch { /* rien */ }
+  localStorage.removeItem('cineradar.pushSig');
+  toast('Notifications désactivées');
+}
+
+// les prochaines sorties de la liste (4 mois), envoyées au serveur quand elles changent
+function pushEventsList() {
+  return agendaEvents()
+    .filter((e) => e.date && e.kind !== 'waiting' && (parseDay(e.date) - today0()) / 86400000 <= 120)
+    .map((e) => {
+      const { tag, what } = agendaLabel(e);
+      const l = ['cinema', 'vod', 'film'].includes(e.kind) ? `${tag} ${what}` : [tag, what].filter(Boolean).join(' · ');
+      return { d: e.date.slice(0, 10), t: e.item.title, l, p: e.item.poster || '' };
+    });
+}
+const pushEventsNow = (force) => {
+  if (!pushSub || !state.user) return;
+  const events = pushEventsList();
+  const sig = JSON.stringify(events);
+  if (!force && sig === store.get('pushSig', '')) return;
+  api('push-events', { events }).then(() => store.set('pushSig', sig)).catch(() => {});
+};
+const syncPushEventsSoon = debounce(() => pushEventsNow(false), 3000);
+function syncPushEvents(force = false) { if (force) setTimeout(() => pushEventsNow(true), 3000); else syncPushEventsSoon(); }
+
+function renderNotifBox() {
+  const box = $('#notifBox');
+  if (!box) return;
+  let html = '';
+  if (!pushSupported()) {
+    if (isIOS && !isStandalone()) {
+      html = `<p class="notif-hint">🔔 Pour être prévenu le jour des sorties sur iPhone, installe d’abord l’appli : <b>Partager</b> puis <b>« Sur l’écran d’accueil »</b>.</p>`;
+    }
+  } else if (Notification.permission === 'denied') {
+    html = '<p class="notif-hint">🔕 Notifications bloquées pour ce site : autorise-les dans les réglages du navigateur pour être prévenu le jour des sorties.</p>';
+  } else {
+    const on = !!pushSub;
+    html = `<label class="toggle notif-toggle">
+        <input type="checkbox" id="pushToggle" ${on ? 'checked' : ''}>
+        <span class="box"></span>
+        🔔 Me prévenir le jour de la sortie, vers 9 h
+      </label>`;
+    if (on) {
+      const d = today0();
+      html += `
+        <div class="ag-row ag-test" data-push-test role="button" tabindex="0">
+          <div class="ag-date"><b>${d.getDate()}</b><span>${DAY_FMT.format(d).replace('.', '')}</span></div>
+          <div class="ag-thumb ag-test-thumb" aria-hidden="true">🎬</div>
+          <div class="ag-meta">
+            <div class="ag-title">Film test</div>
+            <div class="ag-what"><span class="ag-tag cinema">Sort aujourd'hui</span>test des notifications</div>
+            <div class="ag-sub">Touche ici : notification dans 15 s, ferme l’appli pour vérifier</div>
+          </div>
+        </div>`;
+    }
+  }
+  box.hidden = !html;
+  setHTML(box, html);
+}
+
+$('#notifBox').addEventListener('change', (e) => {
+  if (e.target.id === 'pushToggle') e.target.checked ? enablePush() : disablePush();
+});
+$('#notifBox').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-push-test]')) return;
+  // keepalive : l'envoi part même si l'appli est fermée juste après
+  api('push-test', { delay: 15 }, { keepalive: true })
+    .then(() => toast('Notification dans 15 s : tu peux fermer l’appli'))
+    .catch(() => toast('Envoi impossible, réessaie'));
+});
 
 // ---------- Cache hors ligne (images et réponses TMDB) ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

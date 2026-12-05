@@ -176,7 +176,8 @@ function purgeInactive(): void {
     if (random_int(1, 50) !== 1 || !is_dir(DATA_DIR)) return;
     $limit = time() - INACTIVE_DAYS * 86400;
     foreach (glob(DATA_DIR . '/*.php') ?: [] as $f) {
-        if (basename($f) !== 'index.php' && filemtime($f) < $limit) { @unlink($f); @unlink($f . '.lock'); }
+        $b = basename($f);
+        if ($b !== 'index.php' && $b[0] !== '_' && filemtime($f) < $limit) { @unlink($f); @unlink($f . '.lock'); }
     }
 }
 
@@ -205,10 +206,132 @@ function verifyGoogle(string $credential, string $clientId): array {
 $action = $_GET['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'];
 
+// ---------- Notifications le jour d'une sortie (Web Push) ----------
+// L'appareil envoie ses prochaines dates de sortie ; chaque matin (tâche planifiée vers 9 h),
+// le serveur envoie une notification « vide » aux appareils concernés. Le service worker
+// vient alors lire le texte du jour (action push-today) : aucun contenu ne passe par le service de push.
+const PUSH_TZ = 'Europe/Paris';
+const PUSH_HOSTS = '/(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com|web\.push\.apple\.com)$/';
+
+function ensureDataDir(): void {
+    if (is_dir(DATA_DIR)) return;
+    mkdir(DATA_DIR, 0750, true);
+    file_put_contents(DATA_DIR . '/.htaccess', "Require all denied\nOptions -Indexes\n");
+    file_put_contents(DATA_DIR . '/index.php', "<?php http_response_code(404);\n");
+}
+function readGuarded(string $f): ?array {
+    if (!is_file($f)) return null;
+    $j = json_decode(substr((string) file_get_contents($f), strlen(GUARD)), true);
+    return is_array($j) ? $j : null;
+}
+function writeGuarded(string $f, array $data): void {
+    $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    file_put_contents($tmp, GUARD . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+    rename($tmp, $f);
+}
+
+// clés VAPID du serveur (créées une fois, gardées dans data/, hors de git)
+function vapidKeys(): array {
+    $f = DATA_DIR . '/_vapid.php';
+    if ($j = readGuarded($f)) return $j;
+    ensureDataDir();
+    $k = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
+    openssl_pkey_export($k, $pem);
+    $d = openssl_pkey_get_details($k);
+    $pad = fn($v) => str_pad($d['ec'][$v], 32, "\0", STR_PAD_LEFT);
+    $j = ['pem' => $pem, 'pub' => b64u("\x04" . $pad('x') . $pad('y'))];
+    writeGuarded($f, $j);
+    return $j;
+}
+
+function pushFile(array $user, string $secret): string { return substr(dataFile($user, $secret), 0, -4) . '.push.php'; }
+function loadPush(string $f): array { return readGuarded($f) ?? ['subs' => [], 'events' => []]; }
+
+// signature ES256 : openssl donne du DER, le JWT veut r||s sur 64 octets
+function derToRaw(string $der): string {
+    $o = 2;
+    if (ord($der[1]) & 0x80) $o += ord($der[1]) & 0x7f;
+    $int = function () use ($der, &$o) {
+        $o++;                       // 0x02 (INTEGER)
+        $len = ord($der[$o++]);
+        $v = substr($der, $o, $len);
+        $o += $len;
+        return str_pad(ltrim($v, "\0"), 32, "\0", STR_PAD_LEFT);
+    };
+    return $int() . $int();
+}
+function vapidAuth(string $endpoint, array $v): string {
+    $u = parse_url($endpoint);
+    $h = b64u(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
+    $c = b64u(json_encode(['aud' => $u['scheme'] . '://' . $u['host'], 'exp' => time() + 12 * 3600, 'sub' => 'https://pandou.salutalex.fr/']));
+    openssl_sign("$h.$c", $der, $v['pem'], OPENSSL_ALGO_SHA256);
+    return 'vapid t=' . "$h.$c." . b64u(derToRaw($der)) . ', k=' . $v['pub'];
+}
+// renvoie le code HTTP du service de push (201 = envoyé ; 404/410 = abonnement expiré)
+function sendPush(string $endpoint, array $v): int {
+    $ch = curl_init($endpoint);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true, CURLOPT_POSTFIELDS => '', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10,
+        CURLOPT_HTTPHEADER => ['Authorization: ' . vapidAuth($endpoint, $v), 'TTL: 43200', 'Urgency: normal', 'Content-Length: 0'],
+    ]);
+    curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return $code;
+}
+function validEndpoint(mixed $e): bool {
+    if (!is_string($e) || strlen($e) > 1000 || !str_starts_with($e, 'https://')) return false;
+    return (bool) preg_match(PUSH_HOSTS, (string) parse_url($e, PHP_URL_HOST));
+}
+function pushToAll(string $f, array &$p, array $v): int {
+    $sent = 0;
+    foreach ($p['subs'] as $i => $s) {
+        $code = sendPush($s['endpoint'], $v);
+        if ($code === 404 || $code === 410) unset($p['subs'][$i]); // appareil désabonné
+        elseif ($code >= 200 && $code < 300) $sent++;
+    }
+    $p['subs'] = array_values($p['subs']);
+    writeGuarded($f, $p);
+    return $sent;
+}
+function todayParis(): string { return (new DateTimeImmutable('now', new DateTimeZone(PUSH_TZ)))->format('Y-m-d'); }
+function todayNotification(array $p): array {
+    if (($p['testAt'] ?? 0) > time() - 300) {
+        return ['title' => "🎬 Aujourd'hui : Film test", 'body' => 'Les notifications marchent ! Tu seras prévenu le jour des sorties de ta liste, vers 9 h.', 'url' => './?view=agenda'];
+    }
+    $today = todayParis();
+    $ev = array_values(array_filter($p['events'] ?? [], fn($e) => $e['d'] === $today));
+    if (!$ev) return [];
+    if (count($ev) === 1) {
+        $e = $ev[0];
+        return ['title' => "🎬 Aujourd'hui : " . $e['t'], 'body' => $e['l'] ?: 'Sortie du jour', 'url' => './?view=agenda',
+            'image' => $e['p'] ? 'https://image.tmdb.org/t/p/w500' . $e['p'] : ''];
+    }
+    $names = array_map(fn($e) => $e['t'] . ($e['l'] ? ' (' . $e['l'] . ')' : ''), $ev);
+    return ['title' => '🎬 ' . count($ev) . " sorties aujourd'hui", 'body' => implode(' · ', $names), 'url' => './?view=agenda'];
+}
+
+// Tâche planifiée (Plesk) : https://…/api.php?action=cron&key=… chaque jour vers 9 h
+if (($_GET['action'] ?? '') === 'cron') {
+    if (strlen($SECRET) < 32 || !hash_equals(hash_hmac('sha256', 'cron', $SECRET), (string) ($_GET['key'] ?? ''))) fail('Refusé', 403);
+    $v = vapidKeys();
+    $today = todayParis();
+    $users = 0; $sent = 0;
+    foreach (glob(DATA_DIR . '/*.push.php') ?: [] as $f) {
+        $p = loadPush($f);
+        if (($p['sent'] ?? '') === $today || !$p['subs']) continue;
+        if (!array_filter($p['events'] ?? [], fn($e) => $e['d'] === $today)) continue;
+        $p['sent'] = $today; // une seule notification par jour, même si la tâche tourne deux fois
+        $users++;
+        $sent += pushToAll($f, $p, $v);
+    }
+    out(['ok' => true, 'date' => $today, 'users' => $users, 'sent' => $sent]);
+}
+
 // Protection CSRF : en-tête impossible à envoyer depuis un autre site sans CORS
 if (($_SERVER['HTTP_X_CINERADAR'] ?? '') !== '1') fail('Requête refusée', 403);
 
-if ($action === 'config') out(['clientId' => $CLIENT_ID]);
+if ($action === 'config') out(['clientId' => $CLIENT_ID, 'vapid' => vapidKeys()['pub']]);
 if ($CLIENT_ID === '' || strlen($SECRET) < 32) fail('Serveur non configuré (api-config.php)', 500);
 
 $body = $method === 'POST' ? json_decode((string) file_get_contents('php://input'), true) : null;
@@ -260,8 +383,76 @@ switch ("$method $action") {
         $file = dataFile($user, $SECRET);
         if (is_file($file) && !unlink($file)) fail('Suppression impossible', 500);
         @unlink($file . '.lock');
+        @unlink(pushFile($user, $SECRET)); // abonnements aux notifications et dates de sortie
         setAuthCookie('', time() - 3600);
         out(['ok' => true]);
+
+    // ----- Notifications -----
+    case 'POST push-sub':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $sub = $body['sub'] ?? null;
+        if (!validEndpoint($sub['endpoint'] ?? null)) fail('Abonnement invalide', 400);
+        $f = pushFile($user, $SECRET);
+        $p = loadPush($f);
+        $p['subs'] = array_values(array_filter($p['subs'], fn($s) => $s['endpoint'] !== $sub['endpoint']));
+        $p['subs'][] = ['endpoint' => $sub['endpoint']];
+        $p['subs'] = array_slice($p['subs'], -5); // 5 appareils au plus
+        writeGuarded($f, $p);
+        out(['ok' => true]);
+
+    case 'POST push-unsub':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $f = pushFile($user, $SECRET);
+        $p = loadPush($f);
+        $p['subs'] = array_values(array_filter($p['subs'], fn($s) => $s['endpoint'] !== ($body['endpoint'] ?? '')));
+        if (!$p['subs']) { @unlink($f); out(['ok' => true]); } // plus aucun appareil : on oublie aussi les dates
+        writeGuarded($f, $p);
+        out(['ok' => true]);
+
+    case 'POST push-events':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $f = pushFile($user, $SECRET);
+        if (!is_file($f)) out(['ok' => true]); // pas abonné : rien à garder
+        $p = loadPush($f);
+        $clean = [];
+        foreach (array_slice(is_array($body['events'] ?? null) ? $body['events'] : [], 0, 300) as $e) {
+            if (!is_array($e) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($e['d'] ?? ''))) continue;
+            $clean[] = [
+                'd' => $e['d'],
+                't' => mb_substr(is_string($e['t'] ?? null) ? $e['t'] : '', 0, 200),
+                'l' => mb_substr(is_string($e['l'] ?? null) ? $e['l'] : '', 0, 120),
+                'p' => is_string($e['p'] ?? null) && preg_match('#^/[\w.-]{1,100}$#', $e['p']) ? $e['p'] : '',
+            ];
+        }
+        $p['events'] = $clean;
+        writeGuarded($f, $p);
+        out(['ok' => true]);
+
+    case 'GET push-today':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        out(todayNotification(loadPush(pushFile($user, $SECRET))));
+
+    case 'POST push-test':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $f = pushFile($user, $SECRET);
+        $p = loadPush($f);
+        if (!$p['subs']) fail('Aucun appareil abonné', 400);
+        // envoi différé (15 s au plus) : on répond tout de suite, l'appli peut être fermée entre-temps
+        $delay = max(0, min(30, (int) ($body['delay'] ?? 0)));
+        if ($delay) {
+            ignore_user_abort(true);
+            set_time_limit(90);
+            echo json_encode(['ok' => true, 'delay' => $delay]);
+            if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+            else { header('Connection: close'); @ob_end_flush(); flush(); }
+            sleep($delay);
+            $p = loadPush($f);
+            $p['testAt'] = time();
+            pushToAll($f, $p, vapidKeys());
+            exit;
+        }
+        $p['testAt'] = time();
+        out(['ok' => true, 'sent' => pushToAll($f, $p, vapidKeys())]);
 
     default:
         fail('Action inconnue', 404);

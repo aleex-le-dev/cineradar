@@ -3,7 +3,7 @@
 //  - réponses de l'API TMDB : affichage immédiat du cache puis mise à jour en arrière-plan, 600 max
 //  - fichiers du site : réseau d'abord (les mises à jour s'affichent tout de suite), cache si hors ligne
 //  - api.php (compte, listes) et connexion Google : jamais mis en cache
-const VERSION = 'v48';
+const VERSION = 'v49';
 // affiches et réponses TMDB : caches gardés d'une version à l'autre (rien à recharger après une mise à jour)
 const IMG_CACHE = 'cr-img';
 const API_CACHE = 'cr-api';
@@ -80,4 +80,37 @@ self.addEventListener('fetch', (e) => {
   if (url.hostname === 'api.themoviedb.org') return e.respondWith(staleWhileRevalidate(e));
   if (url.origin === self.location.origin && !url.pathname.endsWith('.php')) return e.respondWith(networkFirst(req));
   // tout le reste (Google, api.php…) passe normalement par le réseau
+});
+
+// ---------- Notifications (jour de sortie) ----------
+// Le serveur envoie un signal sans contenu ; on lit le texte du jour sur le serveur, puis on l'affiche.
+// Marche aussi quand l'appli est fermée.
+self.addEventListener('push', (e) => {
+  e.waitUntil((async () => {
+    let n = { title: 'CinéRadar', body: 'Une sortie de ta liste est disponible aujourd’hui.', url: './?view=agenda' };
+    try {
+      const r = await fetch('api.php?action=push-today', { credentials: 'include', cache: 'no-store', headers: { 'X-CineRadar': '1' } });
+      if (r.ok) { const j = await r.json(); if (j.title) n = j; }
+    } catch { /* hors connexion : message générique */ }
+    await self.registration.showNotification(n.title, {
+      body: n.body,
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
+      image: n.image || undefined,
+      tag: 'cr-today',
+      renotify: true,
+      data: { url: n.url || './' },
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = wins.find((w) => w.url.startsWith(self.registration.scope));
+    if (open) { await open.focus(); return open.navigate(url).catch(() => {}); }
+    return self.clients.openWindow(url);
+  })());
 });

@@ -1690,3 +1690,11 @@ body.locked .install-bar, body.deck-open .install-bar { display: none; }
   line-clamp: 2;
   line-height: 1.45;
 }
+
+/* ---------- Notifications (Agenda) ---------- */
+.notif-box { margin: 4px 0 16px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); display: grid; gap: 12px; }
+.notif-toggle { font-weight: 600; }
+.notif-hint { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.notif-hint b { color: var(--text); }
+.ag-test { border: 1px dashed #ffc94d66; cursor: pointer; }
+.ag-test-thumb { display: grid; place-items: center; font-size: 22px; }
