@@ -974,8 +974,8 @@ button, a, label, .card { touch-action: manipulation; }
   border: 1px solid #ffffff22;
 }
 .st {
-  flex: 1;
-  height: 22px;
+  padding: 0 7px;
+  height: 20px;
   border-radius: 999px;
   display: grid;
   place-items: center;
