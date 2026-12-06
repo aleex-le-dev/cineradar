@@ -1215,6 +1215,41 @@ button, a, label, .card { touch-action: manipulation; }
 .reco-zone.split .sort-switch { font-size: 12px; }
 .reco-zone.split .sort-switch button { padding: 4px 9px; }
 
+/* ---------- Curseur « Années » (deux poignées : de … à …) ---------- */
+.year-range {
+  display: flex; align-items: center; gap: 12px;
+  flex: 1 1 260px; min-width: 0; max-width: 420px;
+  padding: 6px 14px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line);
+  font-size: 13px; color: var(--muted);
+}
+.year-range[hidden] { display: none; }
+.yr-label { white-space: nowrap; }
+.yr-label b { color: var(--text); font-weight: 600; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.yr-track { position: relative; flex: 1; min-width: 90px; height: 22px; }
+.yr-track::before, .yr-track::after {
+  content: ""; position: absolute; top: 50%; height: 4px; margin-top: -2px; border-radius: 4px;
+}
+.yr-track::before { left: 0; right: 0; background: var(--line-2); }
+.yr-track::after { left: var(--a, 0%); right: calc(100% - var(--b, 100%)); background: var(--accent); }
+.yr-track input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+  background: none; pointer-events: none; -webkit-appearance: none; appearance: none; z-index: 1;
+}
+.yr-track input::-webkit-slider-runnable-track { background: none; height: 22px; }
+.yr-track input::-moz-range-track { background: none; }
+.yr-track input::-webkit-slider-thumb {
+  -webkit-appearance: none; pointer-events: auto; cursor: grab;
+  width: 20px; height: 20px; margin-top: 1px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.35);
+}
+.yr-track input::-moz-range-thumb {
+  pointer-events: auto; cursor: grab;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.35);
+}
+.yr-track input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--text); outline-offset: 2px; }
+
 /* ---------- Menu du compte : synchronisation ---------- */
 .sync-info { margin-top: 10px; font-size: 12px; color: var(--muted); }
 .sync-btn { margin-top: 8px; width: 100%; }

@@ -159,6 +159,7 @@ function renderPage() {
   const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
   const genreLoading = !!sel && selGenre === undefined;
   $('#filters .sort-switch').hidden = !!sel; // équivalents : tri par note uniquement
+  $('#yearRange').hidden = !!sel;
   // sous-titre seulement pour les équivalents d'un titre : sa catégorie
   const subGenre = sel && selGenre && state.genreNames[selGenre];
   $('#recoSub').hidden = !subGenre;
@@ -182,7 +183,9 @@ function renderPage() {
   $('#fFr').checked = f.frOnly;
   $('#fMine').closest('label').hidden = !state.plats.size;
   $('#fMine').checked = f.mine;
-  const base = raw.filter((r) => !(f.noAnime && isAnime(r)));
+  const yr = sel ? null : syncYearRange(raw);
+  const base = raw.filter((r) => !(f.noAnime && isAnime(r))
+    && (!yr || (+r.year >= yr.from && +r.year <= yr.to)));
 
   // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
   //  - « En français uniquement » : disponibilité en France
@@ -322,3 +325,25 @@ el.q.addEventListener('input', () => {
 el.q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSearch(); el.q.blur(); } });
 el.clearQ.addEventListener('click', () => { closeSearch(); el.q.focus(); });
 
+
+// ---------- Curseur « Années » de « Pour toi » : de … à … ----------
+// Bornes : de l'année la plus ancienne des recommandations à l'année en cours.
+// Renvoie la plage active, ou null si le curseur couvre tout (aucun filtre).
+function syncYearRange(raw) {
+  const now = new Date().getFullYear();
+  const years = raw.map((r) => +r.year).filter((y) => y > 1800);
+  const lo = Math.min(now, ...years), hi = Math.max(now, ...years);
+  const from = Math.min(Math.max(state.filters.yFrom ?? lo, lo), hi);
+  const to = Math.max(Math.min(state.filters.yTo ?? hi, hi), from);
+  const a = $('#yrFrom'), b = $('#yrTo');
+  for (const i of [a, b]) { i.min = lo; i.max = hi; }
+  a.value = from; b.value = to;
+  paintYearRange(lo, hi, from, to);
+  return from > lo || to < hi ? { from, to } : null;
+}
+function paintYearRange(lo, hi, from, to) {
+  const span = hi - lo || 1, w = $('#yearRange .yr-track');
+  w.style.setProperty('--a', ((from - lo) / span) * 100 + '%');
+  w.style.setProperty('--b', ((to - lo) / span) * 100 + '%');
+  $('#yrText').textContent = from === lo && to === hi ? 'Toutes' : from === to ? from : `${from} – ${to}`;
+}

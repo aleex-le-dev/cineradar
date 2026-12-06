@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 85;                    // affichée dans le menu du compte
+const APP_VERSION = 86;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -54,7 +54,9 @@ const state = {
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
   filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, // « Sur mes plateformes » : seulement si on coche la case (il s'activait tout seul avant : remis à zéro une fois)
-  mine: store.get('mineOptIn', false) && !!store.get('filters', {}).mine, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
+  mine: store.get('mineOptIn', false) && !!store.get('filters', {}).mine, sort: ['reco', 'year'].includes(store.get('filters', {}).sort) ? store.get('filters', {}).sort : 'vote',
+  // curseur « Années » : bornes choisies (null = sans limite)
+  yFrom: store.get('filters', {}).yFrom ?? null, yTo: store.get('filters', {}).yTo ?? null },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
@@ -435,9 +437,10 @@ function computeReco() {
 const likeOf = (i) => i.like || (i.rate ? (i.rate >= 3 ? 1 : -1) : 0);
 // titres vus sans avis : proposés à l'ouverture de l'appli (« Tu as des films à classer ! »)
 const needsLike = (i) => i.status === 'seen' && !likeOf(i);
-// Tri des recommandations : par note, ou par recommandation (titres de la liste qui le proposent et rang TMDB)
+// Tri des recommandations : par note, par année (plus récents d'abord), ou par recommandation (titres de la liste qui le proposent et rang TMDB)
 const byScore = (a, b) => b.score - a.score || byRating(a, b);
-const recoSort = () => (state.filters.sort === 'reco' ? byScore : byRating);
+const byYear = (a, b) => (+b.year || 0) - (+a.year || 0) || byRating(a, b);
+const recoSort = () => ({ reco: byScore, year: byYear })[state.filters.sort] || byRating;
 
 // ---------- Goûts : les recommandations restent dans le domaine de Ma liste ----------
 // Genres « de format » (animation, jeunesse, téléréalité, documentaire…) : proposés seulement
@@ -651,6 +654,7 @@ function renderPage() {
   const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
   const genreLoading = !!sel && selGenre === undefined;
   $('#filters .sort-switch').hidden = !!sel; // équivalents : tri par note uniquement
+  $('#yearRange').hidden = !!sel;
   // sous-titre seulement pour les équivalents d'un titre : sa catégorie
   const subGenre = sel && selGenre && state.genreNames[selGenre];
   $('#recoSub').hidden = !subGenre;
@@ -674,7 +678,9 @@ function renderPage() {
   $('#fFr').checked = f.frOnly;
   $('#fMine').closest('label').hidden = !state.plats.size;
   $('#fMine').checked = f.mine;
-  const base = raw.filter((r) => !(f.noAnime && isAnime(r)));
+  const yr = sel ? null : syncYearRange(raw);
+  const base = raw.filter((r) => !(f.noAnime && isAnime(r))
+    && (!yr || (+r.year >= yr.from && +r.year <= yr.to)));
 
   // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
   //  - « En français uniquement » : disponibilité en France
@@ -814,6 +820,28 @@ el.q.addEventListener('input', () => {
 el.q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSearch(); el.q.blur(); } });
 el.clearQ.addEventListener('click', () => { closeSearch(); el.q.focus(); });
 
+
+// ---------- Curseur « Années » de « Pour toi » : de … à … ----------
+// Bornes : de l'année la plus ancienne des recommandations à l'année en cours.
+// Renvoie la plage active, ou null si le curseur couvre tout (aucun filtre).
+function syncYearRange(raw) {
+  const now = new Date().getFullYear();
+  const years = raw.map((r) => +r.year).filter((y) => y > 1800);
+  const lo = Math.min(now, ...years), hi = Math.max(now, ...years);
+  const from = Math.min(Math.max(state.filters.yFrom ?? lo, lo), hi);
+  const to = Math.max(Math.min(state.filters.yTo ?? hi, hi), from);
+  const a = $('#yrFrom'), b = $('#yrTo');
+  for (const i of [a, b]) { i.min = lo; i.max = hi; }
+  a.value = from; b.value = to;
+  paintYearRange(lo, hi, from, to);
+  return from > lo || to < hi ? { from, to } : null;
+}
+function paintYearRange(lo, hi, from, to) {
+  const span = hi - lo || 1, w = $('#yearRange .yr-track');
+  w.style.setProperty('--a', ((from - lo) / span) * 100 + '%');
+  w.style.setProperty('--b', ((to - lo) / span) * 100 + '%');
+  $('#yrText').textContent = from === lo && to === hi ? 'Toutes' : from === to ? from : `${from} – ${to}`;
+}
 // ---------- Fiche détail ----------
 function openSheet(item, type = state.type) {
   if (!item) return;
@@ -3009,6 +3037,19 @@ function restoreNav() {
 boot();
 
 // ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
+// Curseur « Années » : les deux poignées ne se croisent pas ; aux extrémités = sans limite
+for (const id of ['#yrFrom', '#yrTo']) {
+  $(id).addEventListener('input', (e) => {
+    const a = $('#yrFrom'), b = $('#yrTo'), lo = +a.min, hi = +a.max;
+    if (+a.value > +b.value) (e.target === a ? a : b).value = e.target === a ? b.value : a.value;
+    state.filters.yFrom = +a.value > lo ? +a.value : null;
+    state.filters.yTo = +b.value < hi ? +b.value : null;
+    paintYearRange(lo, hi, +a.value, +b.value);
+    store.set('filters', state.filters);
+    state.recoLimit = RECO_PAGE;
+    render();
+  });
+}
 $('#fMine').addEventListener('change', (e) => setMineFilter(e.target.checked));
 for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
   $(id).addEventListener('change', (e) => {

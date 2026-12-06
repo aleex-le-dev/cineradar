@@ -51,7 +51,7 @@
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
   <script>try { if (localStorage.getItem('cineradar.theme') === '"light"') { document.documentElement.dataset.theme = 'light'; document.querySelector('meta[name="theme-color"]').content = '#f4f4f7'; } } catch (e) {}</script>
-  <link rel="stylesheet" href="style.css?v=85">
+  <link rel="stylesheet" href="style.css?v=86">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -164,7 +164,15 @@
             <div class="sort-switch" role="group" aria-label="Trier les recommandations">
               <span>Trier par :</span>
               <button type="button" data-sort="vote">Note</button>
+              <button type="button" data-sort="year">Année</button>
               <button type="button" data-sort="reco">Recommandation</button>
+            </div>
+            <div id="yearRange" class="year-range">
+              <span class="yr-label">Années <b id="yrText">Toutes</b></span>
+              <div class="yr-track">
+                <input type="range" id="yrFrom" step="1" aria-label="Année minimale">
+                <input type="range" id="yrTo" step="1" aria-label="Année maximale">
+              </div>
             </div>
           </div>
           <div id="genres" class="chips" hidden></div>
@@ -404,6 +412,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=85"></script>
+  <script src="app.js?v=86"></script>
 </body>
 </html>

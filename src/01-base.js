@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 85;                    // affichée dans le menu du compte
+const APP_VERSION = 86;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -54,7 +54,9 @@ const state = {
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
   filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, // « Sur mes plateformes » : seulement si on coche la case (il s'activait tout seul avant : remis à zéro une fois)
-  mine: store.get('mineOptIn', false) && !!store.get('filters', {}).mine, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
+  mine: store.get('mineOptIn', false) && !!store.get('filters', {}).mine, sort: ['reco', 'year'].includes(store.get('filters', {}).sort) ? store.get('filters', {}).sort : 'vote',
+  // curseur « Années » : bornes choisies (null = sans limite)
+  yFrom: store.get('filters', {}).yFrom ?? null, yTo: store.get('filters', {}).yTo ?? null },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
@@ -435,9 +437,10 @@ function computeReco() {
 const likeOf = (i) => i.like || (i.rate ? (i.rate >= 3 ? 1 : -1) : 0);
 // titres vus sans avis : proposés à l'ouverture de l'appli (« Tu as des films à classer ! »)
 const needsLike = (i) => i.status === 'seen' && !likeOf(i);
-// Tri des recommandations : par note, ou par recommandation (titres de la liste qui le proposent et rang TMDB)
+// Tri des recommandations : par note, par année (plus récents d'abord), ou par recommandation (titres de la liste qui le proposent et rang TMDB)
 const byScore = (a, b) => b.score - a.score || byRating(a, b);
-const recoSort = () => (state.filters.sort === 'reco' ? byScore : byRating);
+const byYear = (a, b) => (+b.year || 0) - (+a.year || 0) || byRating(a, b);
+const recoSort = () => ({ reco: byScore, year: byYear })[state.filters.sort] || byRating;
 
 // ---------- Goûts : les recommandations restent dans le domaine de Ma liste ----------
 // Genres « de format » (animation, jeunesse, téléréalité, documentaire…) : proposés seulement

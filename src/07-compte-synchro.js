@@ -564,6 +564,19 @@ function restoreNav() {
 boot();
 
 // ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
+// Curseur « Années » : les deux poignées ne se croisent pas ; aux extrémités = sans limite
+for (const id of ['#yrFrom', '#yrTo']) {
+  $(id).addEventListener('input', (e) => {
+    const a = $('#yrFrom'), b = $('#yrTo'), lo = +a.min, hi = +a.max;
+    if (+a.value > +b.value) (e.target === a ? a : b).value = e.target === a ? b.value : a.value;
+    state.filters.yFrom = +a.value > lo ? +a.value : null;
+    state.filters.yTo = +b.value < hi ? +b.value : null;
+    paintYearRange(lo, hi, +a.value, +b.value);
+    store.set('filters', state.filters);
+    state.recoLimit = RECO_PAGE;
+    render();
+  });
+}
 $('#fMine').addEventListener('change', (e) => setMineFilter(e.target.checked));
 for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
   $(id).addEventListener('change', (e) => {

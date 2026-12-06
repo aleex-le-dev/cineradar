@@ -168,6 +168,26 @@
     await wait(400);
     check('plus de filtre « À classer »', !$1('[data-lf="wait"]'));
 
+    // --- « Pour toi » : tri par année et curseur « Années »
+    {
+      const mk = (id, year, vote) => ({ id, title: 'T' + id, poster: '/p.jpg', year: String(year), vote, votes: 500 });
+      const keepReco = state.reco[k(1399, 'tv')], keepF = { ...state.filters };
+      state.reco[k(1399, 'tv')] = { v: 3, t: Date.now(), items: [mk(901, 1995, 9), mk(902, 2024, 7), mk(903, 2010, 8)] };
+      Object.assign(state.filters, { frOnly: false, mine: false, noAnime: false, yFrom: null, yTo: null });
+      setType('tv'); setSection('reco');
+      $1('[data-sort="year"]').click(); renderNow();
+      const ids = () => [...document.querySelectorAll('#reco [data-open]')].map((n) => +n.dataset.open);
+      check('tri par année : plus récents d’abord', ids().join() === '902,903,901', ids().join());
+      check('curseur Années : bornes des recommandations', $1('#yrFrom').min === '1995' && $1('#yrTo').max === String(new Date().getFullYear()) && $1('#yrText').textContent === 'Toutes');
+      $1('#yrFrom').value = 2000; $1('#yrFrom').dispatchEvent(new Event('input')); renderNow();
+      check('curseur Années : les titres trop anciens disparaissent', ids().join() === '902,903' && /2000 –/.test($1('#yrText').textContent), ids().join());
+      $1('#yrTo').value = 1990; $1('#yrTo').dispatchEvent(new Event('input')); renderNow();
+      check('curseur Années : les poignées ne se croisent pas', +$1('#yrTo').value >= +$1('#yrFrom').value);
+      $1('[data-sort="vote"]').click(); renderNow();
+      if (keepReco) state.reco[k(1399, 'tv')] = keepReco; else delete state.reco[k(1399, 'tv')];
+      Object.assign(state.filters, keepF, { sort: 'vote' }); store.set('filters', state.filters); renderNow();
+    }
+
     // --- geste « retour » : ferme la fiche sans quitter la page
     await wait(400);
     openSheet(tv(1399), 'tv');
