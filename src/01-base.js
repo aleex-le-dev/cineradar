@@ -1,11 +1,12 @@
 // ---------- Config ----------
-const APP_VERSION = 58;                    // affichée dans le menu du compte
+const APP_VERSION = 59;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
 const MIN_VOTES = 80;                      // ignore les notes peu fiables
 const CACHE_TTL = 3 * 24 * 3600 * 1000;    // 3 jours
-const RECO_PAGE = 60;                      // recos affichées par « Afficher plus »
+const RECO_PAGE = 24;                      // recos affichées d'un coup, la suite arrive en défilant
+const LIST_PAGE = 24;                      // titres de Ma liste affichés d'un coup, idem
 const IMPORT_MAX = 200;                    // titres max importés en une fois
 const LABEL = {
   movie: { search: 'Rechercher un film ou une série…', empty: 'Cherche un film que tu aimes pour commencer' },
@@ -43,6 +44,7 @@ const state = {
   pending: new Set(),
   results: [],
   recoLimit: RECO_PAGE,
+  listLimit: LIST_PAGE,
   selected: { movie: null, tv: null }, // titre de « Ma liste » dont on affiche les équivalents
   section: 'reco',                // page d'accueil : « Pour toi » ; l'autre : « Ma liste »
   listFilter: { movie: 'all', tv: 'all' }, // filtre de Ma liste : all / todo (à voir) / seen (déjà vu)
@@ -303,6 +305,7 @@ function setType(type) {
   if (state.type === type) return;
   state.type = type;
   state.recoLimit = RECO_PAGE;
+  state.listLimit = LIST_PAGE;
   store.set('type', type);
   render();
 }

@@ -130,12 +130,15 @@ function renderNow() {
   $('#focus').hidden = !sel;
   setHTML($('#focus'), sel ? focusHTML(sel) : '');
   if (!sel) state.selected[type] = null;
+  // affichage par paquets : la suite arrive quand on approche du bas (plus léger avec une grande liste)
   setHTML(el.myList, list.length
-    ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
+    ? list.slice(0, state.listLimit).map((i) => tile(i, 'list', sel?.id === i.id)).join('')
+      + (list.length > state.listLimit ? '<div class="more-sentinel" data-list-more aria-hidden="true"></div>' : '')
     : fullList.length
       ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   requestAnimationFrame(updateListProgress);
+  requestAnimationFrame(watchMore);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
   // le sélecteur en haut nomme déjà la page : titre seulement pour les équivalents d'un titre
@@ -225,7 +228,7 @@ function renderNow() {
     setHTML(el.reco, shown.map((i) => tile(i, 'reco')).join('')
       + checkingNote
       + (more > 0 || (unchecked && !checking)
-        ? `<button class="btn ghost more" data-more>Afficher plus${more > 0 ? ` (${more})` : ''}</button>`
+        ? `<button class="btn ghost more" data-more ${more > 0 ? 'data-auto' : ''}>Afficher plus${more > 0 ? ` (${more})` : ''}</button>`
         : ''));
   } else if (loading || checking) {
     setHTML(el.reco, Array.from({ length: 9 }, () => '<div class="tile"><div class="card skel"></div></div>').join(''));

@@ -1,11 +1,12 @@
 // ---------- Config ----------
-const APP_VERSION = 58;                    // affichée dans le menu du compte
+const APP_VERSION = 59;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
 const MIN_VOTES = 80;                      // ignore les notes peu fiables
 const CACHE_TTL = 3 * 24 * 3600 * 1000;    // 3 jours
-const RECO_PAGE = 60;                      // recos affichées par « Afficher plus »
+const RECO_PAGE = 24;                      // recos affichées d'un coup, la suite arrive en défilant
+const LIST_PAGE = 24;                      // titres de Ma liste affichés d'un coup, idem
 const IMPORT_MAX = 200;                    // titres max importés en une fois
 const LABEL = {
   movie: { search: 'Rechercher un film ou une série…', empty: 'Cherche un film que tu aimes pour commencer' },
@@ -43,6 +44,7 @@ const state = {
   pending: new Set(),
   results: [],
   recoLimit: RECO_PAGE,
+  listLimit: LIST_PAGE,
   selected: { movie: null, tv: null }, // titre de « Ma liste » dont on affiche les équivalents
   section: 'reco',                // page d'accueil : « Pour toi » ; l'autre : « Ma liste »
   listFilter: { movie: 'all', tv: 'all' }, // filtre de Ma liste : all / todo (à voir) / seen (déjà vu)
@@ -303,6 +305,7 @@ function setType(type) {
   if (state.type === type) return;
   state.type = type;
   state.recoLimit = RECO_PAGE;
+  state.listLimit = LIST_PAGE;
   store.set('type', type);
   render();
 }
@@ -616,12 +619,15 @@ function renderNow() {
   $('#focus').hidden = !sel;
   setHTML($('#focus'), sel ? focusHTML(sel) : '');
   if (!sel) state.selected[type] = null;
+  // affichage par paquets : la suite arrive quand on approche du bas (plus léger avec une grande liste)
   setHTML(el.myList, list.length
-    ? list.map((i) => tile(i, 'list', sel?.id === i.id)).join('')
+    ? list.slice(0, state.listLimit).map((i) => tile(i, 'list', sel?.id === i.id)).join('')
+      + (list.length > state.listLimit ? '<div class="more-sentinel" data-list-more aria-hidden="true"></div>' : '')
     : fullList.length
       ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   requestAnimationFrame(updateListProgress);
+  requestAnimationFrame(watchMore);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
   // le sélecteur en haut nomme déjà la page : titre seulement pour les équivalents d'un titre
@@ -711,7 +717,7 @@ function renderNow() {
     setHTML(el.reco, shown.map((i) => tile(i, 'reco')).join('')
       + checkingNote
       + (more > 0 || (unchecked && !checking)
-        ? `<button class="btn ghost more" data-more>Afficher plus${more > 0 ? ` (${more})` : ''}</button>`
+        ? `<button class="btn ghost more" data-more ${more > 0 ? 'data-auto' : ''}>Afficher plus${more > 0 ? ` (${more})` : ''}</button>`
         : ''));
   } else if (loading || checking) {
     setHTML(el.reco, Array.from({ length: 9 }, () => '<div class="tile"><div class="card skel"></div></div>').join(''));
@@ -1211,7 +1217,7 @@ document.querySelector('main').addEventListener('click', (e) => {
 
   // Ma liste : filtre Tout / À voir / Déjà vu
   const lfBtn = e.target.closest('[data-lf]');
-  if (lfBtn) { state.listFilter[state.type] = lfBtn.dataset.lf; return render(); }
+  if (lfBtn) { state.listFilter[state.type] = lfBtn.dataset.lf; state.listLimit = LIST_PAGE; return render(); }
 
   // Interrupteur sur les affiches et dans la recherche : à voir / déjà vu
   const stBtn = e.target.closest('[data-status]');
@@ -1269,6 +1275,21 @@ $('#recoReset').addEventListener('click', () => selectItem(null));
 
 
 // Mobile : fine ligne de progression sous la rangée (où on en est, et quand on arrive au bout)
+// Défilement : la suite de Ma liste et des recommandations s'affiche avant d'arriver en bas
+const moreObserver = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+  const hit = entries.find((en) => en.isIntersecting);
+  if (!hit) return;
+  if (hit.target.matches('[data-list-more]')) state.listLimit += LIST_PAGE;
+  else state.recoLimit += RECO_PAGE;
+  render();
+}, { rootMargin: '0px 0px 800px 0px' }) : null;
+function watchMore() {
+  if (!moreObserver) return;
+  moreObserver.disconnect();
+  // « Afficher plus » seulement quand des titres sont déjà prêts ; sinon il reste un bouton à toucher
+  document.querySelectorAll('[data-list-more], [data-more][data-auto]').forEach((n) => moreObserver.observe(n));
+}
+
 function updateListProgress() {
   const r = el.myList;
   const bar = $('#listProgress');
@@ -1583,6 +1604,7 @@ document.querySelector('main').addEventListener('touchend', (e) => {
 function setSection(sec) {
   if (state.section === sec) return window.scrollTo({ top: 0, behavior: 'smooth' });
   state.section = sec;
+  state.listLimit = LIST_PAGE;
   if (sec !== 'list') state.selected[state.type] = null;
   render();
   window.scrollTo({ top: 0 });
@@ -2827,7 +2849,7 @@ function saveNav() {
     sessionStorage.setItem(NAV_KEY, JSON.stringify({
       view: state.view, type: state.type, section: state.section, selected: state.selected,
       listFilter: state.listFilter, genre: state.genre, agendaFilter: state.agendaFilter,
-      recoLimit: state.recoLimit, q: el.q.value, y: Math.round(scrollY),
+      recoLimit: state.recoLimit, listLimit: state.listLimit, q: el.q.value, y: Math.round(scrollY),
       sheet: el.sheet.classList.contains('open') && el.sheet.dataset.id
         ? { type: el.sheet.dataset.type || state.type, item: state.index.get(k(+el.sheet.dataset.id, el.sheet.dataset.type || state.type)) || null }
         : null,
@@ -2845,7 +2867,7 @@ if (new URLSearchParams(location.search).get('view') === 'agenda') {
 let savedNav = null;
 try { savedNav = JSON.parse(sessionStorage.getItem(NAV_KEY)); } catch { /* rien */ }
 if (savedNav) {
-  for (const key of ['view', 'type', 'section', 'selected', 'listFilter', 'genre', 'agendaFilter', 'recoLimit']) {
+  for (const key of ['view', 'type', 'section', 'selected', 'listFilter', 'genre', 'agendaFilter', 'recoLimit', 'listLimit']) {
     if (savedNav[key] !== undefined && savedNav[key] !== null) state[key] = savedNav[key];
   }
 }

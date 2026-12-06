@@ -34,7 +34,7 @@ document.querySelector('main').addEventListener('click', (e) => {
 
   // Ma liste : filtre Tout / À voir / Déjà vu
   const lfBtn = e.target.closest('[data-lf]');
-  if (lfBtn) { state.listFilter[state.type] = lfBtn.dataset.lf; return render(); }
+  if (lfBtn) { state.listFilter[state.type] = lfBtn.dataset.lf; state.listLimit = LIST_PAGE; return render(); }
 
   // Interrupteur sur les affiches et dans la recherche : à voir / déjà vu
   const stBtn = e.target.closest('[data-status]');
@@ -92,6 +92,21 @@ $('#recoReset').addEventListener('click', () => selectItem(null));
 
 
 // Mobile : fine ligne de progression sous la rangée (où on en est, et quand on arrive au bout)
+// Défilement : la suite de Ma liste et des recommandations s'affiche avant d'arriver en bas
+const moreObserver = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+  const hit = entries.find((en) => en.isIntersecting);
+  if (!hit) return;
+  if (hit.target.matches('[data-list-more]')) state.listLimit += LIST_PAGE;
+  else state.recoLimit += RECO_PAGE;
+  render();
+}, { rootMargin: '0px 0px 800px 0px' }) : null;
+function watchMore() {
+  if (!moreObserver) return;
+  moreObserver.disconnect();
+  // « Afficher plus » seulement quand des titres sont déjà prêts ; sinon il reste un bouton à toucher
+  document.querySelectorAll('[data-list-more], [data-more][data-auto]').forEach((n) => moreObserver.observe(n));
+}
+
 function updateListProgress() {
   const r = el.myList;
   const bar = $('#listProgress');
@@ -406,6 +421,7 @@ document.querySelector('main').addEventListener('touchend', (e) => {
 function setSection(sec) {
   if (state.section === sec) return window.scrollTo({ top: 0, behavior: 'smooth' });
   state.section = sec;
+  state.listLimit = LIST_PAGE;
   if (sec !== 'list') state.selected[state.type] = null;
   render();
   window.scrollTo({ top: 0 });

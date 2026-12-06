@@ -153,6 +153,19 @@
     await wait(600);
     check('retour : la fiche se ferme', !el.sheet.classList.contains('open') && !!document.querySelector('main'));
 
+    // --- grande liste : affichage par paquets en défilant
+    for (let n = 0; n < 60; n++) state.lists.movie.push({ id: 900000 + n, title: 'Film ' + n, year: '2020', poster: null, vote: 7, votes: 1, genres: [18], status: 'todo', u: 1 });
+    setType('movie'); setSection('list'); renderNow();
+    const first = document.querySelectorAll('#myList .tile').length;
+    check('grande liste : premier paquet seulement', first === LIST_PAGE, first);
+    $1('[data-list-more]').scrollIntoView();
+    await wait(800);
+    renderNow();
+    const after = document.querySelectorAll('#myList .tile').length;
+    check('la suite arrive en défilant', after > first, after);
+    state.lists.movie = state.lists.movie.filter((i) => i.id < 900000);
+    renderNow();
+
     check('aucune erreur JavaScript', !window.__errors?.length, (window.__errors || []).join(' | '));
   }
 
