@@ -71,7 +71,9 @@ function renderPlats() {
 $('#platsBtn').addEventListener('click', () => {
   el.userMenu.hidden = true;
   renderPlats();
+  $('#platsOnly').checked = state.filters.mine;
   $('#platsDialog').showModal();
+  $('#platsDialog').focus(); // pas de cercle de focus sur la première plateforme
 });
 $('#platsList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-plat]');
@@ -82,15 +84,15 @@ $('#platsList').addEventListener('click', (e) => {
   pushPrefs();
   renderPlats();
 });
-$('#platsDialog').addEventListener('close', () => {
-  // premier choix : le filtre « Sur mes plateformes » s'active tout seul
-  if (state.plats.size && !store.get('platsSeen', false)) {
-    store.set('platsSeen', true);
-    state.filters.mine = true;
-    store.set('filters', state.filters);
-    render();
-  }
-});
+// case « Afficher uniquement… » : la même que « Sur mes plateformes » au-dessus des recommandations
+$('#platsOnly').addEventListener('change', (e) => setMineFilter(e.target.checked));
+function setMineFilter(on) {
+  state.filters.mine = on;
+  store.set('mineOptIn', true);
+  store.set('filters', state.filters);
+  state.recoLimit = RECO_PAGE;
+  render();
+}
 
 // ---------- Exporter ma liste (tableur) ----------
 $('#csvBtn').addEventListener('click', () => {

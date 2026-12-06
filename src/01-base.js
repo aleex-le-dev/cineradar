@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 71;                    // affichée dans le menu du compte
+const APP_VERSION = 72;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -53,7 +53,8 @@ const state = {
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
-  filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, mine: !!store.get('filters', {}).mine, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
+  filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, // « Sur mes plateformes » : seulement si on coche la case (il s'activait tout seul avant : remis à zéro une fois)
+  mine: store.get('mineOptIn', false) && !!store.get('filters', {}).mine, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie

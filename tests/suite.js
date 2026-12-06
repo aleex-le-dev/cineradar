@@ -11,6 +11,14 @@
     // --- démarrage
     check('connecté et liste chargée', state.user?.name === 'Test' && state.lists.tv.length === 2, JSON.stringify(state.user));
     check('mes plateformes reprises du compte', state.plats.has('canal'));
+    check('plateformes choisies : pas de filtre sans la case', state.filters.mine === false && !$1('#fMine').checked);
+    $1('#platsBtn').click();
+    check('case « uniquement mes plateformes » décochée', $1('#platsDialog').open && !$1('#platsOnly').checked);
+    $1('#platsOnly').click();
+    check('case cochée : filtre actif', state.filters.mine === true);
+    $1('#platsOnly').click();
+    $1('#platsDialog').close();
+    check('case décochée : filtre coupé, même après fermeture', state.filters.mine === false);
 
     // --- classement et synchro
     setStatus(76479, 'seen', 'tv');
@@ -93,7 +101,7 @@
     $1('#platsDialog').close();
     await wait(1500);
     check('choix envoyé au compte', SRV.prefs.plats.includes('netflix'), JSON.stringify(SRV.prefs));
-    check('filtre « Sur mes plateformes » activé', state.filters.mine === true);
+    check('choisir une plateforme n’active pas le filtre tout seul', state.filters.mine === false);
 
     // --- suivi de la tâche de 9 h
     pushSub = { endpoint: 'x' };

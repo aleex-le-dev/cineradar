@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 71;                    // affichée dans le menu du compte
+const APP_VERSION = 72;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -53,7 +53,8 @@ const state = {
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
-  filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, mine: !!store.get('filters', {}).mine, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
+  filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, // « Sur mes plateformes » : seulement si on coche la case (il s'activait tout seul avant : remis à zéro une fois)
+  mine: store.get('mineOptIn', false) && !!store.get('filters', {}).mine, sort: store.get('filters', {}).sort === 'reco' ? 'reco' : 'vote' },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
@@ -2994,7 +2995,8 @@ function restoreNav() {
 boot();
 
 // ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
-for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly'], ['#fMine', 'mine']]) {
+$('#fMine').addEventListener('change', (e) => setMineFilter(e.target.checked));
+for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
   $(id).addEventListener('change', (e) => {
     state.filters[name] = e.target.checked;
     store.set('filters', state.filters);
@@ -3076,7 +3078,9 @@ function renderPlats() {
 $('#platsBtn').addEventListener('click', () => {
   el.userMenu.hidden = true;
   renderPlats();
+  $('#platsOnly').checked = state.filters.mine;
   $('#platsDialog').showModal();
+  $('#platsDialog').focus(); // pas de cercle de focus sur la première plateforme
 });
 $('#platsList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-plat]');
@@ -3087,15 +3091,15 @@ $('#platsList').addEventListener('click', (e) => {
   pushPrefs();
   renderPlats();
 });
-$('#platsDialog').addEventListener('close', () => {
-  // premier choix : le filtre « Sur mes plateformes » s'active tout seul
-  if (state.plats.size && !store.get('platsSeen', false)) {
-    store.set('platsSeen', true);
-    state.filters.mine = true;
-    store.set('filters', state.filters);
-    render();
-  }
-});
+// case « Afficher uniquement… » : la même que « Sur mes plateformes » au-dessus des recommandations
+$('#platsOnly').addEventListener('change', (e) => setMineFilter(e.target.checked));
+function setMineFilter(on) {
+  state.filters.mine = on;
+  store.set('mineOptIn', true);
+  store.set('filters', state.filters);
+  state.recoLimit = RECO_PAGE;
+  render();
+}
 
 // ---------- Exporter ma liste (tableur) ----------
 $('#csvBtn').addEventListener('click', () => {

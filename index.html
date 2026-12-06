@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=71">
+  <link rel="stylesheet" href="style.css?v=72">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -344,11 +344,16 @@
     </button>
   </div>
 
-  <dialog id="platsDialog" class="plats">
+  <dialog id="platsDialog" class="plats" tabindex="-1">
     <form method="dialog">
       <h3>Mes plateformes</h3>
-      <p class="muted">Coche tes abonnements : les recommandations peuvent n'afficher que ce que tu peux regarder, et tes plateformes sont entourées dans les fiches.</p>
+      <p class="muted">Coche tes abonnements : ils sont entourés dans les fiches des films et séries.</p>
       <div id="platsList" class="plats-list"></div>
+      <label class="toggle plats-only">
+        <input type="checkbox" id="platsOnly">
+        <span class="box"></span>
+        Afficher uniquement les titres disponibles sur mes plateformes
+      </label>
       <button class="btn" value="ok">OK</button>
     </form>
   </dialog>
@@ -401,6 +406,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=71"></script>
+  <script src="app.js?v=72"></script>
 </body>
 </html>

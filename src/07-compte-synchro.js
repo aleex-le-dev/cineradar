@@ -555,7 +555,8 @@ function restoreNav() {
 boot();
 
 // ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
-for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly'], ['#fMine', 'mine']]) {
+$('#fMine').addEventListener('change', (e) => setMineFilter(e.target.checked));
+for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
   $(id).addEventListener('change', (e) => {
     state.filters[name] = e.target.checked;
     store.set('filters', state.filters);

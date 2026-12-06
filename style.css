@@ -1902,3 +1902,6 @@ dialog.settings h3 { padding-right: 44px; margin-bottom: 4px; }
 dialog.settings:focus { outline: none; }
 body.more-pending .site-foot { display: none; }
 .site-foot { padding-bottom: 8px; }
+.plats-only { display: flex; margin: 4px 0; border-radius: 12px; line-height: 1.4; }
+.plats-only .box { flex: none; }
+dialog.plats:focus { outline: none; }
