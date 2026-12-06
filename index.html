@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=54">
+  <link rel="stylesheet" href="style.css?v=55">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -123,7 +123,7 @@
       <!-- Titres « À classer » : on les classe en glissant (carte plein écran) -->
       <button id="classifyBanner" class="classify-banner" hidden>
         <span class="cb-thumbs"></span>
-        <span class="cb-text"><b></b><small class="touch-only">Glisse à droite si tu l'as vu, à gauche pour « À voir »</small><small class="mouse-only">Une affiche à la fois : Déjà vu ou À voir (flèches ← →)</small></span>
+        <span class="cb-text"><b></b><small class="touch-only">Tu les as vus : glisse à droite si tu as aimé, à gauche sinon</small><small class="mouse-only">Tu les as vus : j'ai aimé ou pas (flèches ← →)</small></span>
         <span class="cb-go" aria-hidden="true">›</span>
       </button>
       <!-- Deux pages : recommandations (accueil) et Ma liste -->
@@ -303,8 +303,8 @@
     </div>
     <div id="deckStack" class="deck-stack"></div>
     <div class="deck-actions">
-      <button class="deck-btn todo" data-deck="todo"><span aria-hidden="true">←</span> À voir</button>
-      <button class="deck-btn seen" data-deck="seen">Déjà vu <span aria-hidden="true">→</span></button>
+      <button class="deck-btn todo" data-deck="todo"><span aria-hidden="true">←</span> 👎 Pas aimé</button>
+      <button class="deck-btn seen" data-deck="seen">👍 J'ai aimé <span aria-hidden="true">→</span></button>
     </div>
   </div>
 
@@ -346,6 +346,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=54"></script>
+  <script src="app.js?v=55"></script>
 </body>
 </html>

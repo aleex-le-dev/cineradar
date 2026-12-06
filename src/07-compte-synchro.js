@@ -38,7 +38,7 @@ const stamp = () => Date.now() + clockOffset;
 
 // Dernier état connu du serveur, titre par titre : on n'envoie que ce qui a changé sur l'appareil
 const serverSnap = { movie: new Map(), tv: new Map() };
-const sig = (i) => `${i.u || 0}|${i.status || ''}|${i.src || ''}|${(i.genres || []).join(',')}|${i.rate || 0}|${(i.prog || []).join('.')}`;
+const sig = (i) => `${i.u || 0}|${i.status || ''}|${i.src || ''}|${(i.genres || []).join(',')}|${i.rate || 0}|${i.like || 0}|${(i.prog || []).join('.')}`;
 function snapServer(lists) {
   for (const t of ['movie', 'tv']) serverSnap[t] = new Map((lists[t] || []).map((i) => [i.id, sig(i)]));
   // copie sur l'appareil : à la prochaine ouverture, l'appli s'affiche tout de suite avec
@@ -261,6 +261,8 @@ async function enter(user) {
   let unclassified = 0;
   // u = 1 : l'emporte sur l'ancien « sans classement » mais jamais sur un vrai changement fait ailleurs
   for (const i of [...state.lists.movie, ...state.lists.tv]) if (!i.status) { i.status = 'seen'; i.u ||= 1; unclassified++; }
+  // « À classer » n'existe plus : ces titres passent en « À voir »
+  for (const i of [...state.lists.movie, ...state.lists.tv]) if (i.status === 'wait') { i.status = 'todo'; i.u = stamp(); unclassified++; }
   if (unclassified) pushLists();
 
   el.auth.hidden = true;

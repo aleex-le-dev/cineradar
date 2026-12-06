@@ -67,9 +67,9 @@
     // --- fiche : ma note et où j'en suis
     openSheet(tv(1399), 'tv');
     await wait(3500);
-    check('étoiles sur un titre déjà vu', document.querySelectorAll('#sheetMine .star').length === 5);
-    $1('[data-rate="4"]').click();
-    check('note enregistrée', tv(1399).rate === 4);
+    check('avis sur un titre déjà vu', document.querySelectorAll('#sheetMine [data-like]').length === 2);
+    $1('[data-like="1"]').click();
+    check('« J’ai aimé » enregistré', tv(1399).like === 1 && $1('#sheetMine .st.on')?.dataset.like === '1');
     $1('[data-prog-next]').click();
     check('+1 épisode depuis le début', JSON.stringify(tv(1399).prog) === '[1,1]', JSON.stringify(tv(1399).prog));
     for (let i = 0; i < 10; i++) $1('[data-prog-next]').click();
@@ -79,11 +79,11 @@
     check('choix saison / épisode', JSON.stringify(tv(1399).prog) === '[3,5]');
     await wait(2500);
     const sent = SRV.lists.tv.find((i) => i.id === 1399);
-    check('note et progression synchronisées', sent?.rate === 4 && sent?.prog?.[1] === 5, JSON.stringify(sent));
+    check('avis et progression synchronisés', sent?.like === 1 && sent?.prog?.[1] === 5, JSON.stringify(sent));
     closeSheet();
     openSheet(tv(76479), 'tv');
     await wait(2500);
-    check('pas de note sur un titre « À voir »', !$1('#sheetMine .star') && !!$1('#progS'));
+    check('pas d’avis sur un titre « À voir »', !$1('#sheetMine [data-like]') && !!$1('#progS'));
     closeSheet();
 
     // --- mes plateformes
@@ -112,19 +112,44 @@
     $1('#csvBtn').click();
     URL.createObjectURL = real;
     const csv = await blob.text();
-    check('export tableur', csv.includes('"Game of Thrones"') && csv.includes('★★★★') && csv.includes('S3 · É5'));
+    check('export tableur', csv.includes('"Game of Thrones"') && csv.includes('J’ai aimé') && csv.includes('S3 · É5'));
 
     // --- Ma liste : pastille « où j'en suis »
     setType('tv'); setSection('list'); renderNow();
     check('pastille S·É sur l’affiche', $1('.prog-badge')?.textContent === 'S3 · É5');
 
+    // --- écran de classement : les titres vus sans avis (Inception, Game of Thrones au départ)
+    check('titre remis toujours là après la synchro', state.lists.movie.length === 1 && SRV.lists.movie.length === 1);
+    state.lists.movie[0].like = 0; // Inception : vu, sans avis
+    const before = waitCount('movie');
+    check('titres vus sans avis à classer', before === 1, before);
+    openDeck('movie');
+    check('écran de classement ouvert', !deck.el.hidden && /à classer/.test($1('#deckTitle').textContent));
+    deckDecide('todo');
+    check('glisser à gauche : pas aimé', state.lists.movie[0].like === -1 && state.lists.movie[0].status === 'seen');
+    check('les recommandations d’un titre pas aimé ne comptent plus', LIKE_WEIGHT[likeOf(state.lists.movie[0])] === 0);
+    check('tout classé : retour à l’accueil', deck.el.hidden && state.section === 'reco');
+    check('plus de filtre « À classer »', !$1('[data-lf="wait"]'));
+
+    // --- geste « retour » : ferme la fiche sans quitter la page
+    await wait(400);
+    openSheet(tv(1399), 'tv');
+    await wait(400);
+    history.back();
+    await wait(600);
+    check('retour : la fiche se ferme', !el.sheet.classList.contains('open') && !!document.querySelector('main'));
+
     check('aucune erreur JavaScript', !window.__errors?.length, (window.__errors || []).join(' | '));
   }
 
-  setTimeout(() => run().catch((e) => R.push('ÉCHEC exception ' + e.stack)).finally(() => {
+  const dump = () => {
+    if ($1('#RESULTS')) return;
     const pre = document.createElement('pre');
     pre.id = 'RESULTS';
     pre.textContent = R.join('\n');
     document.body.append(pre);
-  }), 4000);
+  };
+  // filet de sécurité : un scénario bloqué n'empêche pas de voir les autres résultats
+  setTimeout(() => { R.push('ÉCHEC délai dépassé'); dump(); }, 75000);
+  setTimeout(() => run().catch((e) => R.push('ÉCHEC exception ' + e.stack)).finally(dump), 4000);
 })();

@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 54;                    // affichée dans le menu du compte
+const APP_VERSION = 55;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -117,7 +117,7 @@ function toast(msg, action = null) {
 // Annuler une suppression : les titres reviennent avec leur classement (date de modification récente,
 // pour l'emporter sur la suppression déjà envoyée aux autres appareils)
 function restore(items, type) {
-  const now = stamp();
+  const now = stamp() + 1; // toujours après la suppression, même annulée dans la même milliseconde
   const back = items.filter((i) => !inList(i.id, type)).map((i) => ({ ...i, u: now }));
   for (const i of back) { delete state.removed[type][i.id]; state.gone[type].delete(i.id); }
   state.lists[type].push(...back);
@@ -411,8 +411,8 @@ function computeReco() {
   const map = new Map();
   for (const it of watched(list)) {
     const c = state.reco[k(it.id)];
-    // ma note : 1 étoile = pas de recommandations « dans le même genre », 5 étoiles = elles comptent plus
-    const rw = RATE_WEIGHT[it.rate || 0];
+    // mon avis : pas aimé = ses recommandations ne comptent plus, aimé = elles comptent plus
+    const rw = LIKE_WEIGHT[likeOf(it)];
     if (!c || !rw) continue;
     c.items.forEach((r, pos) => {
       if (mine.has(r.id)) return;
@@ -427,7 +427,12 @@ function computeReco() {
   return [...map.values()].filter((r) => r.votes >= MIN_VOTES && fitsTaste(r, taste)).sort(recoSort());
 }
 
-const RATE_WEIGHT = [1, 0, 0.5, 1, 1.3, 1.6]; // index = ma note (0 = pas notée)
+// Mon avis sur un titre « Déjà vu » : 1 = j'ai aimé, -1 = je n'ai pas aimé, 0 = pas encore dit
+// (anciennes notes en étoiles : 3 et plus = aimé)
+const likeOf = (i) => i.like || (i.rate ? (i.rate >= 3 ? 1 : -1) : 0);
+// titres vus sans avis : proposés à l'ouverture de l'appli (« Tu as des films à classer ! »)
+const needsLike = (i) => i.status === 'seen' && !likeOf(i);
+const LIKE_WEIGHT = { 1: 1.3, 0: 1, '-1': 0 }; // pas aimé : ses recommandations ne comptent plus
 // Tri des recommandations : par note, ou par recommandation (titres de la liste qui le proposent et rang TMDB)
 const byScore = (a, b) => b.score - a.score || byRating(a, b);
 const recoSort = () => (state.filters.sort === 'reco' ? byScore : byRating);

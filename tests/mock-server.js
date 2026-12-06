@@ -4,9 +4,9 @@ window.addEventListener('unhandledrejection', (e) => { (window.__errors ||= []).
 localStorage.clear();
 window.SRV = {
   lists: {
-    movie: [{ id: 27205, title: 'Inception', year: '2010', poster: null, vote: 8.4, votes: 1, genres: [28, 878], status: 'seen', u: 5 }],
+    movie: [{ id: 27205, title: 'Inception', year: '2010', poster: null, vote: 8.4, votes: 1, genres: [28, 878], status: 'seen', like: 1, u: 5 }],
     tv: [
-      { id: 1399, title: 'Game of Thrones', year: '2011', poster: null, vote: 8.4, votes: 1, genres: [18], status: 'seen', u: 5 },
+      { id: 1399, title: 'Game of Thrones', year: '2011', poster: null, vote: 8.4, votes: 1, genres: [18], status: 'seen', like: 1, u: 5 },
       { id: 76479, title: 'The Boys', year: '2019', poster: null, vote: 8.4, votes: 1, genres: [18], status: 'todo', u: 5 },
     ],
     cal: [], gone: { movie: [], tv: [] },

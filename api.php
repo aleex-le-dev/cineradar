@@ -92,7 +92,8 @@ function cleanItem(mixed $i): ?array {
         'status' => in_array($i['status'] ?? null, ['seen', 'todo', 'wait'], true) ? $i['status'] : null, // déjà vu / à voir / à classer
         'src' => ($i['src'] ?? null) === 'netflix' ? 'netflix' : null,                         // importé de Netflix
         'u' => is_int($i['u'] ?? null) && $i['u'] > 0 ? $i['u'] : 0,                            // dernière modification (ms)
-        'rate' => is_int($i['rate'] ?? null) && $i['rate'] >= 1 && $i['rate'] <= 5 ? $i['rate'] : 0, // ma note (1 à 5 étoiles)
+        'rate' => is_int($i['rate'] ?? null) && $i['rate'] >= 1 && $i['rate'] <= 5 ? $i['rate'] : 0, // ancienne note (étoiles)
+        'like' => in_array($i['like'] ?? null, [1, -1], true) ? $i['like'] : 0,                  // j'ai aimé / pas aimé
         // séries : dernier épisode vu [saison, épisode]
         'prog' => is_array($i['prog'] ?? null) && count($i['prog']) === 2 && is_int($i['prog'][0]) && is_int($i['prog'][1])
             && $i['prog'][0] >= 0 && $i['prog'][0] < 1000 && $i['prog'][1] >= 0 && $i['prog'][1] < 10000 ? array_values($i['prog']) : null,

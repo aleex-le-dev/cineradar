@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 54;                    // affichée dans le menu du compte
+const APP_VERSION = 55;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -117,7 +117,7 @@ function toast(msg, action = null) {
 // Annuler une suppression : les titres reviennent avec leur classement (date de modification récente,
 // pour l'emporter sur la suppression déjà envoyée aux autres appareils)
 function restore(items, type) {
-  const now = stamp();
+  const now = stamp() + 1; // toujours après la suppression, même annulée dans la même milliseconde
   const back = items.filter((i) => !inList(i.id, type)).map((i) => ({ ...i, u: now }));
   for (const i of back) { delete state.removed[type][i.id]; state.gone[type].delete(i.id); }
   state.lists[type].push(...back);
@@ -411,8 +411,8 @@ function computeReco() {
   const map = new Map();
   for (const it of watched(list)) {
     const c = state.reco[k(it.id)];
-    // ma note : 1 étoile = pas de recommandations « dans le même genre », 5 étoiles = elles comptent plus
-    const rw = RATE_WEIGHT[it.rate || 0];
+    // mon avis : pas aimé = ses recommandations ne comptent plus, aimé = elles comptent plus
+    const rw = LIKE_WEIGHT[likeOf(it)];
     if (!c || !rw) continue;
     c.items.forEach((r, pos) => {
       if (mine.has(r.id)) return;
@@ -427,7 +427,12 @@ function computeReco() {
   return [...map.values()].filter((r) => r.votes >= MIN_VOTES && fitsTaste(r, taste)).sort(recoSort());
 }
 
-const RATE_WEIGHT = [1, 0, 0.5, 1, 1.3, 1.6]; // index = ma note (0 = pas notée)
+// Mon avis sur un titre « Déjà vu » : 1 = j'ai aimé, -1 = je n'ai pas aimé, 0 = pas encore dit
+// (anciennes notes en étoiles : 3 et plus = aimé)
+const likeOf = (i) => i.like || (i.rate ? (i.rate >= 3 ? 1 : -1) : 0);
+// titres vus sans avis : proposés à l'ouverture de l'appli (« Tu as des films à classer ! »)
+const needsLike = (i) => i.status === 'seen' && !likeOf(i);
+const LIKE_WEIGHT = { 1: 1.3, 0: 1, '-1': 0 }; // pas aimé : ses recommandations ne comptent plus
 // Tri des recommandations : par note, ou par recommandation (titres de la liste qui le proposent et rang TMDB)
 const byScore = (a, b) => b.score - a.score || byRating(a, b);
 const recoSort = () => (state.filters.sort === 'reco' ? byScore : byRating);
@@ -577,8 +582,7 @@ function renderNow() {
   $('#listBlock').hidden = !onList;
 
   // Ma liste
-  // titres « À classer » en tête de la rangée, puis les mieux notés
-  const fullList = [...state.lists[type]].sort((a, b) => (b.status === 'wait') - (a.status === 'wait') || byRating(a, b));
+  const fullList = [...state.lists[type]].sort(byRating);
   el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
   $('#clearList').hidden = !fullList.length;
   // « Tout voir » : la rangée devient une grille (pratique sur mobile avec une grande liste)
@@ -590,26 +594,25 @@ function renderNow() {
 
   // Filtre de Ma liste : Tout / À voir / Déjà vu
   const lf = state.listFilter[type];
-  const nWait = fullList.filter((i) => i.status === 'wait').length;
+  const nWait = fullList.filter(needsLike).length; // vus, sans avis
   const nTodo = fullList.filter((i) => i.status === 'todo').length;
   const nSeen = fullList.filter((i) => i.status === 'seen').length;
-  if (lf === 'wait' && !nWait) state.listFilter[type] = 'all'; // tout est classé : retour à « Tout »
+  if (lf === 'wait') state.listFilter[type] = 'all'; // ancien filtre « À classer »
   const undo = state.undo?.type === type ? state.undo.steps : null;
   $('#listFilter').hidden = !fullList.length && !undo;
-  setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['wait', 'À classer', nWait], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
-    .filter(([v, , n]) => v !== 'wait' || n)
-    .map(([v, label, n]) => `<button class="chip ${v === 'wait' ? 'wait' : ''} ${state.listFilter[type] === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
+  setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
+    .map(([v, label, n]) => `<button class="chip ${state.listFilter[type] === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
     + (undo ? (() => {
       const last = undo[undo.length - 1];
       const what = last.length > 1 ? `les ${last.length} titres retirés` : `« ${esc(last[0].title)} »`;
       return `<button class="chip undo" data-undo title="Remettre ${what} dans ta liste">↶ Annuler <span class="cd">${Math.max(1, Math.ceil((state.undoUntil - Date.now()) / 1000))}</span></button>`;
     })() : ''));
-  // Bandeau « N titres à classer » : ouvre les cartes à glisser
+  // Bandeau « N titres à classer » (vus, sans avis) : ouvre les cartes à glisser
   const banner = $('#classifyBanner');
   banner.hidden = !nWait;
   if (nWait) {
     banner.querySelector('b').textContent = `${nWait} titre${nWait > 1 ? 's' : ''} à classer`;
-    setHTML(banner.querySelector('.cb-thumbs'), fullList.filter((i) => i.status === 'wait' && i.poster).slice(0, 3)
+    setHTML(banner.querySelector('.cb-thumbs'), fullList.filter((i) => needsLike(i) && i.poster).slice(0, 3)
       .map((i) => `<img src="${IMG}w92${i.poster}" alt="" width="46" height="69" decoding="async">`).join(''));
   }
   const lfNow = state.listFilter[type];
@@ -1052,9 +1055,10 @@ function mineHTML(id, type) {
   if (!it) return '';
   let html = '';
   if (it.status === 'seen') {
-    html += `<div class="mine-row"><span class="mine-label">Ma note</span><span class="stars" role="group" aria-label="Ma note">${
-      [1, 2, 3, 4, 5].map((n) => `<button class="star ${n <= (it.rate || 0) ? 'on' : ''}" data-rate="${n}" aria-label="${n} étoile${n > 1 ? 's' : ''}" aria-pressed="${n === it.rate}">★</button>`).join('')
-    }</span></div>`;
+    // même interrupteur que « À voir | Déjà vu »
+    const lk = likeOf(it);
+    const b = (v, label) => `<button class="st ${lk === v ? 'on' : ''}" data-like="${v}" aria-pressed="${lk === v}">${label}</button>`;
+    html += `<div class="mine-row"><span class="mine-label">Mon avis</span><div class="status-toggle big like" role="group" aria-label="Mon avis">${b(1, '👍 J’ai aimé')}${b(-1, '👎 Pas aimé')}</div></div>`;
   }
   if (type === 'tv') {
     // saisons et nombre d'épisodes : fiche TMDB déjà en cache (sinon, on affiche quand elle arrive)
@@ -1140,12 +1144,12 @@ el.sheet.addEventListener('click', (e) => {
     return;
   }
 
-  const rb = e.target.closest('[data-rate]');
-  if (rb) {
+  const lb = e.target.closest('[data-like]');
+  if (lb) {
     const it = listItem(+el.sheet.dataset.id, el.sheet.dataset.type);
     if (!it) return;
-    const n = +rb.dataset.rate;
-    it.rate = it.rate === n ? 0 : n; // toucher la même étoile : retire la note
+    it.like = +lb.dataset.like;
+    it.rate = 0; // l'avis remplace l'ancienne note en étoiles
     touch(it);
     setHTML($('#sheetMine'), mineHTML(it.id, el.sheet.dataset.type));
     return;
@@ -1313,14 +1317,14 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
   window.scrollTo({ top: 0 });
 }));
 
-// ---------- Classer en glissant : une affiche en grand, droite = Déjà vu, gauche = À voir ----------
+// ---------- Classer en glissant : titres « Déjà vu », droite = J'ai aimé, gauche = Je n'ai pas aimé ----------
+// (les directions gardent leurs noms internes : seen = droite, todo = gauche)
 const deck = { type: 'movie', queue: [], done: [], el: $('#deck'), stack: $('#deckStack') };
-const DECK_LABEL = { seen: 'Déjà vu', todo: 'À voir' };
 
 function openDeck(type = state.type) {
   if (state.view !== 'list' || state.type !== type) { state.view = 'list'; setType(type); }
   deck.type = type;
-  deck.queue = state.lists[type].filter((i) => i.status === 'wait').sort(byRating).map((i) => i.id);
+  deck.queue = state.lists[type].filter(needsLike).sort(byRating).map((i) => i.id);
   deck.done = [];
   if (!deck.queue.length) return;
   closeSheet();
@@ -1356,7 +1360,7 @@ function closeDeck() {
 }
 
 const otherType = (t) => t === 'tv' ? 'movie' : 'tv';
-const waitCount = (t) => state.lists[t].filter((i) => i.status === 'wait').length;
+const waitCount = (t) => state.lists[t].filter(needsLike).length;
 const nextWait = () => waitCount(otherType(deck.type));
 
 // À l'ouverture du site (et au retour sur l'appli) : s'il reste des titres à classer, on y va directement
@@ -1376,8 +1380,8 @@ function deckCard(item, top) {
       ${item.poster
         ? `<img src="${IMG}w500${item.poster}" srcset="${IMG}w342${item.poster} 342w, ${IMG}w500${item.poster} 500w, ${IMG}w780${item.poster} 780w" sizes="(min-width: 600px) 400px, 92vw" alt="" draggable="false" decoding="async">`
         : `<div class="noimg">${esc(item.title)}</div>`}
-      <span class="stamp seen">Déjà vu</span>
-      <span class="stamp todo">À voir</span>
+      <span class="stamp seen">J’ai aimé</span>
+      <span class="stamp todo">Pas aimé</span>
       <div class="deck-info">
         <h3>${esc(item.title)}</h3>
         <p class="deck-meta">${item.vote ? `<b>★ ${item.vote.toFixed(1)}</b>` : ''}${item.year ? `<span>${item.year}</span>` : ''}${genres ? `<span>${esc(genres)}</span>` : ''}</p>
@@ -1387,11 +1391,11 @@ function deckCard(item, top) {
 
 function renderDeck() {
   // les titres retirés ou classés ailleurs entre-temps (autre appareil) sortent de la file
-  deck.queue = deck.queue.filter((id) => deckItem(id)?.status === 'wait');
+  deck.queue = deck.queue.filter((id) => deckItem(id) && needsLike(deckItem(id)));
   const total = deck.queue.length + deck.done.length;
   const what = deck.type === 'tv' ? 'séries' : 'films';
   $('#deckTitle').textContent = deck.queue.length ? `Tu as des ${what} à classer !` : '';
-  $('#deckCount').textContent = deck.queue.length ? `${deck.done.length + 1} / ${total}` : '';
+  $('#deckCount').textContent = deck.queue.length ? `Tu as aimé ? · ${deck.done.length + 1} / ${total}` : '';
   deck.el.querySelector('.deck-actions').hidden = !deck.queue.length;
   if (!deck.queue.length) {
     // tout est classé : on enchaîne sur l'autre catégorie s'il en reste, sinon retour à l'accueil
@@ -1415,7 +1419,7 @@ function renderDeck() {
 function deckSync() {
   if (deck.stack.querySelector('.gone')) return; // animation en cours : deckDecide redessinera
   const n = deck.queue.length;
-  if (deck.queue.filter((id) => deckItem(id)?.status === 'wait').length !== n) renderDeck();
+  if (deck.queue.filter((id) => deckItem(id) && needsLike(deckItem(id))).length !== n) renderDeck();
 }
 
 // Classe le titre du dessus ; « skip » le laisse « À classer » (il revient la prochaine fois)
@@ -1423,9 +1427,9 @@ function deckDecide(status) {
   const id = deck.queue.shift();
   const item = deckItem(id);
   if (!item) return renderDeck();
-  deck.done.push({ id, status, prev: item.status });
+  deck.done.push({ id, status });
   if (status !== 'skip') {
-    item.status = status;
+    item.like = status === 'seen' ? 1 : -1; // droite : j'ai aimé ; gauche : je n'ai pas aimé
     item.u = stamp();
     saveLists();
   }
@@ -1625,10 +1629,13 @@ function closeLayer(name) {
 }
 addEventListener('popstate', (e) => {
   const d = e.state?.crDepth ?? 0;
+  const ours = expectedPops > 0; // retour lancé par l'appli elle-même (fermeture depuis l'interface)
   if (expectedPops) expectedPops--;
   // ce qui est au-dessus de la nouvelle position se ferme (du haut vers le bas)
   for (const name of layers.splice(d).reverse()) if (name) closeLayer(name);
-  if (d > layers.length) history.back(); // ancienne étape (avant une actualisation) : on la saute
+  // ancienne étape (avant une actualisation) : on la saute ; jamais pendant nos propres retours
+  // (deux fermetures d'affilée feraient reculer d'un cran de trop, voire quitter le site)
+  if (!ours && d > layers.length) history.back();
   if (!expectedPops) afterPop.splice(0).forEach((f) => f());
 });
 
@@ -2381,7 +2388,7 @@ const stamp = () => Date.now() + clockOffset;
 
 // Dernier état connu du serveur, titre par titre : on n'envoie que ce qui a changé sur l'appareil
 const serverSnap = { movie: new Map(), tv: new Map() };
-const sig = (i) => `${i.u || 0}|${i.status || ''}|${i.src || ''}|${(i.genres || []).join(',')}|${i.rate || 0}|${(i.prog || []).join('.')}`;
+const sig = (i) => `${i.u || 0}|${i.status || ''}|${i.src || ''}|${(i.genres || []).join(',')}|${i.rate || 0}|${i.like || 0}|${(i.prog || []).join('.')}`;
 function snapServer(lists) {
   for (const t of ['movie', 'tv']) serverSnap[t] = new Map((lists[t] || []).map((i) => [i.id, sig(i)]));
   // copie sur l'appareil : à la prochaine ouverture, l'appli s'affiche tout de suite avec
@@ -2604,6 +2611,8 @@ async function enter(user) {
   let unclassified = 0;
   // u = 1 : l'emporte sur l'ancien « sans classement » mais jamais sur un vrai changement fait ailleurs
   for (const i of [...state.lists.movie, ...state.lists.tv]) if (!i.status) { i.status = 'seen'; i.u ||= 1; unclassified++; }
+  // « À classer » n'existe plus : ces titres passent en « À voir »
+  for (const i of [...state.lists.movie, ...state.lists.tv]) if (i.status === 'wait') { i.status = 'todo'; i.u = stamp(); unclassified++; }
   if (unclassified) pushLists();
 
   el.auth.hidden = true;
@@ -2983,10 +2992,10 @@ $('#csvBtn').addEventListener('click', () => {
   el.userMenu.hidden = true;
   const STATUS = { seen: 'Déjà vu', todo: 'À voir', wait: 'À classer' };
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Type', 'Titre', 'Année', 'Classement', 'Ma note', 'Vu jusqu’à', 'Note TMDB', 'Lien']];
+  const rows = [['Type', 'Titre', 'Année', 'Classement', 'Mon avis', 'Vu jusqu’à', 'Note TMDB', 'Lien']];
   for (const type of ['movie', 'tv']) {
     for (const i of state.lists[type]) {
-      rows.push([type === 'tv' ? 'Série' : 'Film', i.title, i.year, STATUS[i.status] || '', i.rate ? '★'.repeat(i.rate) : '',
+      rows.push([type === 'tv' ? 'Série' : 'Film', i.title, i.year, STATUS[i.status] || '', i.status === 'seen' ? ({ 1: 'J’ai aimé', '-1': 'Pas aimé' }[likeOf(i)] || '') : '',
         i.prog?.[0] ? `S${i.prog[0]} · É${i.prog[1]}` : '', i.vote ? i.vote.toFixed(1).replace('.', ',') : '',
         `https://www.themoviedb.org/${type}/${i.id}`]);
     }

@@ -131,14 +131,14 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
   window.scrollTo({ top: 0 });
 }));
 
-// ---------- Classer en glissant : une affiche en grand, droite = Déjà vu, gauche = À voir ----------
+// ---------- Classer en glissant : titres « Déjà vu », droite = J'ai aimé, gauche = Je n'ai pas aimé ----------
+// (les directions gardent leurs noms internes : seen = droite, todo = gauche)
 const deck = { type: 'movie', queue: [], done: [], el: $('#deck'), stack: $('#deckStack') };
-const DECK_LABEL = { seen: 'Déjà vu', todo: 'À voir' };
 
 function openDeck(type = state.type) {
   if (state.view !== 'list' || state.type !== type) { state.view = 'list'; setType(type); }
   deck.type = type;
-  deck.queue = state.lists[type].filter((i) => i.status === 'wait').sort(byRating).map((i) => i.id);
+  deck.queue = state.lists[type].filter(needsLike).sort(byRating).map((i) => i.id);
   deck.done = [];
   if (!deck.queue.length) return;
   closeSheet();
@@ -174,7 +174,7 @@ function closeDeck() {
 }
 
 const otherType = (t) => t === 'tv' ? 'movie' : 'tv';
-const waitCount = (t) => state.lists[t].filter((i) => i.status === 'wait').length;
+const waitCount = (t) => state.lists[t].filter(needsLike).length;
 const nextWait = () => waitCount(otherType(deck.type));
 
 // À l'ouverture du site (et au retour sur l'appli) : s'il reste des titres à classer, on y va directement
@@ -194,8 +194,8 @@ function deckCard(item, top) {
       ${item.poster
         ? `<img src="${IMG}w500${item.poster}" srcset="${IMG}w342${item.poster} 342w, ${IMG}w500${item.poster} 500w, ${IMG}w780${item.poster} 780w" sizes="(min-width: 600px) 400px, 92vw" alt="" draggable="false" decoding="async">`
         : `<div class="noimg">${esc(item.title)}</div>`}
-      <span class="stamp seen">Déjà vu</span>
-      <span class="stamp todo">À voir</span>
+      <span class="stamp seen">J’ai aimé</span>
+      <span class="stamp todo">Pas aimé</span>
       <div class="deck-info">
         <h3>${esc(item.title)}</h3>
         <p class="deck-meta">${item.vote ? `<b>★ ${item.vote.toFixed(1)}</b>` : ''}${item.year ? `<span>${item.year}</span>` : ''}${genres ? `<span>${esc(genres)}</span>` : ''}</p>
@@ -205,11 +205,11 @@ function deckCard(item, top) {
 
 function renderDeck() {
   // les titres retirés ou classés ailleurs entre-temps (autre appareil) sortent de la file
-  deck.queue = deck.queue.filter((id) => deckItem(id)?.status === 'wait');
+  deck.queue = deck.queue.filter((id) => deckItem(id) && needsLike(deckItem(id)));
   const total = deck.queue.length + deck.done.length;
   const what = deck.type === 'tv' ? 'séries' : 'films';
   $('#deckTitle').textContent = deck.queue.length ? `Tu as des ${what} à classer !` : '';
-  $('#deckCount').textContent = deck.queue.length ? `${deck.done.length + 1} / ${total}` : '';
+  $('#deckCount').textContent = deck.queue.length ? `Tu as aimé ? · ${deck.done.length + 1} / ${total}` : '';
   deck.el.querySelector('.deck-actions').hidden = !deck.queue.length;
   if (!deck.queue.length) {
     // tout est classé : on enchaîne sur l'autre catégorie s'il en reste, sinon retour à l'accueil
@@ -233,7 +233,7 @@ function renderDeck() {
 function deckSync() {
   if (deck.stack.querySelector('.gone')) return; // animation en cours : deckDecide redessinera
   const n = deck.queue.length;
-  if (deck.queue.filter((id) => deckItem(id)?.status === 'wait').length !== n) renderDeck();
+  if (deck.queue.filter((id) => deckItem(id) && needsLike(deckItem(id))).length !== n) renderDeck();
 }
 
 // Classe le titre du dessus ; « skip » le laisse « À classer » (il revient la prochaine fois)
@@ -241,9 +241,9 @@ function deckDecide(status) {
   const id = deck.queue.shift();
   const item = deckItem(id);
   if (!item) return renderDeck();
-  deck.done.push({ id, status, prev: item.status });
+  deck.done.push({ id, status });
   if (status !== 'skip') {
-    item.status = status;
+    item.like = status === 'seen' ? 1 : -1; // droite : j'ai aimé ; gauche : je n'ai pas aimé
     item.u = stamp();
     saveLists();
   }
@@ -443,10 +443,13 @@ function closeLayer(name) {
 }
 addEventListener('popstate', (e) => {
   const d = e.state?.crDepth ?? 0;
+  const ours = expectedPops > 0; // retour lancé par l'appli elle-même (fermeture depuis l'interface)
   if (expectedPops) expectedPops--;
   // ce qui est au-dessus de la nouvelle position se ferme (du haut vers le bas)
   for (const name of layers.splice(d).reverse()) if (name) closeLayer(name);
-  if (d > layers.length) history.back(); // ancienne étape (avant une actualisation) : on la saute
+  // ancienne étape (avant une actualisation) : on la saute ; jamais pendant nos propres retours
+  // (deux fermetures d'affilée feraient reculer d'un cran de trop, voire quitter le site)
+  if (!ours && d > layers.length) history.back();
   if (!expectedPops) afterPop.splice(0).forEach((f) => f());
 });
 

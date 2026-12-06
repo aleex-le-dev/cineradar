@@ -92,8 +92,7 @@ function renderNow() {
   $('#listBlock').hidden = !onList;
 
   // Ma liste
-  // titres « À classer » en tête de la rangée, puis les mieux notés
-  const fullList = [...state.lists[type]].sort((a, b) => (b.status === 'wait') - (a.status === 'wait') || byRating(a, b));
+  const fullList = [...state.lists[type]].sort(byRating);
   el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
   $('#clearList').hidden = !fullList.length;
   // « Tout voir » : la rangée devient une grille (pratique sur mobile avec une grande liste)
@@ -105,26 +104,25 @@ function renderNow() {
 
   // Filtre de Ma liste : Tout / À voir / Déjà vu
   const lf = state.listFilter[type];
-  const nWait = fullList.filter((i) => i.status === 'wait').length;
+  const nWait = fullList.filter(needsLike).length; // vus, sans avis
   const nTodo = fullList.filter((i) => i.status === 'todo').length;
   const nSeen = fullList.filter((i) => i.status === 'seen').length;
-  if (lf === 'wait' && !nWait) state.listFilter[type] = 'all'; // tout est classé : retour à « Tout »
+  if (lf === 'wait') state.listFilter[type] = 'all'; // ancien filtre « À classer »
   const undo = state.undo?.type === type ? state.undo.steps : null;
   $('#listFilter').hidden = !fullList.length && !undo;
-  setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['wait', 'À classer', nWait], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
-    .filter(([v, , n]) => v !== 'wait' || n)
-    .map(([v, label, n]) => `<button class="chip ${v === 'wait' ? 'wait' : ''} ${state.listFilter[type] === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
+  setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
+    .map(([v, label, n]) => `<button class="chip ${state.listFilter[type] === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
     + (undo ? (() => {
       const last = undo[undo.length - 1];
       const what = last.length > 1 ? `les ${last.length} titres retirés` : `« ${esc(last[0].title)} »`;
       return `<button class="chip undo" data-undo title="Remettre ${what} dans ta liste">↶ Annuler <span class="cd">${Math.max(1, Math.ceil((state.undoUntil - Date.now()) / 1000))}</span></button>`;
     })() : ''));
-  // Bandeau « N titres à classer » : ouvre les cartes à glisser
+  // Bandeau « N titres à classer » (vus, sans avis) : ouvre les cartes à glisser
   const banner = $('#classifyBanner');
   banner.hidden = !nWait;
   if (nWait) {
     banner.querySelector('b').textContent = `${nWait} titre${nWait > 1 ? 's' : ''} à classer`;
-    setHTML(banner.querySelector('.cb-thumbs'), fullList.filter((i) => i.status === 'wait' && i.poster).slice(0, 3)
+    setHTML(banner.querySelector('.cb-thumbs'), fullList.filter((i) => needsLike(i) && i.poster).slice(0, 3)
       .map((i) => `<img src="${IMG}w92${i.poster}" alt="" width="46" height="69" decoding="async">`).join(''));
   }
   const lfNow = state.listFilter[type];

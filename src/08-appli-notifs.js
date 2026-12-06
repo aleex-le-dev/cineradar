@@ -97,10 +97,10 @@ $('#csvBtn').addEventListener('click', () => {
   el.userMenu.hidden = true;
   const STATUS = { seen: 'Déjà vu', todo: 'À voir', wait: 'À classer' };
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Type', 'Titre', 'Année', 'Classement', 'Ma note', 'Vu jusqu’à', 'Note TMDB', 'Lien']];
+  const rows = [['Type', 'Titre', 'Année', 'Classement', 'Mon avis', 'Vu jusqu’à', 'Note TMDB', 'Lien']];
   for (const type of ['movie', 'tv']) {
     for (const i of state.lists[type]) {
-      rows.push([type === 'tv' ? 'Série' : 'Film', i.title, i.year, STATUS[i.status] || '', i.rate ? '★'.repeat(i.rate) : '',
+      rows.push([type === 'tv' ? 'Série' : 'Film', i.title, i.year, STATUS[i.status] || '', i.status === 'seen' ? ({ 1: 'J’ai aimé', '-1': 'Pas aimé' }[likeOf(i)] || '') : '',
         i.prog?.[0] ? `S${i.prog[0]} · É${i.prog[1]}` : '', i.vote ? i.vote.toFixed(1).replace('.', ',') : '',
         `https://www.themoviedb.org/${type}/${i.id}`]);
     }
