@@ -7,7 +7,6 @@ const fr = {
   list: null,          // [{ pseudo, movie, tv }] (null = pas encore chargée)
   open: null,          // pseudo de l'ami affiché (null = liste des amis)
   type: 'movie',
-  unseen: false,       // seulement les titres que je n'ai pas encore vus
   loading: false,
   data: new Map(),     // pseudo -> { movie: [...], tv: [...] }
   error: '',
@@ -136,8 +135,7 @@ function renderFriend() {
   const all = [...(d[fr.type] || [])].sort((a, b) => (b.vote || 0) - (a.vote || 0));
   const mineOf = (i) => state.lists[fr.type].find((x) => x.id === i.id);
   const both = all.filter((i) => likeOf(mineOf(i) || {}) === 1).length;
-  const notSeen = all.filter((i) => mineOf(i)?.status !== 'seen');
-  const items = fr.unseen ? notSeen : all;
+  const items = all; // tous ses titres aimés (vus + « J'ai aimé »), sans filtre
   const tiles = items.map((item) => {
     state.index.set(k(item.id, fr.type), item);
     const mine = state.lists[fr.type].find((x) => x.id === item.id);
@@ -158,11 +156,6 @@ function renderFriend() {
     <p class="muted fr-sub">${all.length
       ? `${fr.type === 'movie' ? 'Films' : 'Séries'} vu${fr.type === 'movie' ? 's' : 'es'} et aimé${fr.type === 'movie' ? 's' : 'es'} par ${esc(p)}${both ? ` · <span class="fr-both-txt">${HEART}</span> ${both} aimé${both > 1 ? 's' : ''} aussi par toi` : ''}`
       : `${esc(p)} n'a pas encore aimé de ${fr.type === 'movie' ? 'film' : 'série'}.`}</p>
-    ${all.length ? `<div class="chips fr-chips">
-      <button class="chip ${fr.unseen ? '' : 'on'}" data-fr-unseen="0">Tous <span>${all.length}</span></button>
-      <button class="chip ${fr.unseen ? 'on' : ''}" data-fr-unseen="1">Pas encore vus <span>${notSeen.length}</span></button>
-    </div>` : ''}
-    ${fr.unseen && !notSeen.length && all.length ? `<p class="muted fr-empty">Tu as déjà vu tout ce que ${esc(p)} a aimé ici.</p>` : ''}
     <div class="grid">${tiles}</div>`);
 }
 
@@ -170,8 +163,6 @@ fr.el.addEventListener('click', (e) => {
   if (e.target.closest('[data-fr-back]')) return friendsBack();
   const t = e.target.closest('[data-fr-type]');
   if (t) { fr.type = t.dataset.frType; return renderFriends(); }
-  const u = e.target.closest('[data-fr-unseen]');
-  if (u) { fr.unseen = u.dataset.frUnseen === '1'; return renderFriends(); }
   const o = e.target.closest('[data-friend]');
   if (o) return openFriend(o.dataset.friend);
   const del = e.target.closest('[data-fr-del]');

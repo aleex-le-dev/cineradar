@@ -237,13 +237,7 @@
     $1('#frBody [data-status="todo"]').click();
     await wait(100);
     check("série de l'ami ajoutée à ma liste « À voir »", tv(1396)?.status === 'todo' && $1('#frBody .st.on')?.textContent === 'À voir');
-    $1('[data-fr-unseen="1"]').click();
-    check('filtre « Pas encore vus » : rien à voir (déjà dans ma liste « À voir » compte comme pas vu)', $1('#frBody .tile .name')?.textContent === 'Breaking Bad');
-    setStatus(1396, 'seen', 'tv');
-    await wait(100);
-    renderNow();
-    check('« Pas encore vus » : un titre vu disparaît', !$1('#frBody .tile') && $1('#frBody').textContent.includes('déjà vu tout'));
-    $1('[data-fr-unseen="0"]').click();
+    check('liste de l’ami : tous ses titres aimés, sans filtre', !$1('[data-fr-unseen]') && $1('#frBody .tile .name')?.textContent === 'Breaking Bad');
     remove(1396, 'tv'); state.undo = null;
     history.back();
     await wait(400);
