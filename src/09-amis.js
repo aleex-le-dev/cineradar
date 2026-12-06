@@ -1,5 +1,6 @@
 
 // ---------- Amis : pseudo, liste d'amis et leurs films et séries aimés ----------
+const HEART = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.8 1.2 5.4 3.1 1.6-1.9 3.3-3.1 5.4-3.1 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg>';
 const PSEUDO_RE = /^[\p{L}\p{N}_.-]{3,20}$/u;
 const fr = {
   el: $('#friends'), body: $('#frBody'), title: $('#frTitle'),
@@ -145,7 +146,7 @@ function renderFriend() {
       <button class="card" data-open="${item.id}" data-type="${fr.type}">
         ${poster(item)}
         ${item.vote ? `<span class="badge">${item.vote.toFixed(1)}</span>` : ''}
-        ${likeOf(mine || {}) === 1 ? '<span class="fr-both" title="Toi aussi tu as aimé">♥</span>' : ''}
+        ${likeOf(mine || {}) === 1 ? `<span class="fr-both" title="Vous l'avez aimé tous les deux" aria-label="Aimé en commun">${HEART}</span>` : ''}
         ${statusSwitch(item, fr.type)}
       </button>
       <div class="name">${esc(item.title)}</div>
@@ -155,7 +156,7 @@ function renderFriend() {
   setHTML(fr.body, `
     <div class="seg fr-seg" role="tablist">${seg('movie', 'Films')}${seg('tv', 'Séries')}</div>
     <p class="muted fr-sub">${all.length
-      ? `${fr.type === 'movie' ? 'Films' : 'Séries'} que ${esc(p)} a aimé${fr.type === 'movie' ? 's' : 'es'}${both ? ` · ${both} en commun avec toi` : ''}. Pas encore vu ? Ajoute-le en un toucher avec « À voir ».`
+      ? `${fr.type === 'movie' ? 'Films' : 'Séries'} vu${fr.type === 'movie' ? 's' : 'es'} et aimé${fr.type === 'movie' ? 's' : 'es'} par ${esc(p)}${both ? ` · <span class="fr-both-txt">${HEART}</span> ${both} aimé${both > 1 ? 's' : ''} aussi par toi` : ''}`
       : `${esc(p)} n'a pas encore aimé de ${fr.type === 'movie' ? 'film' : 'série'}.`}</p>
     ${all.length ? `<div class="chips fr-chips">
       <button class="chip ${fr.unseen ? '' : 'on'}" data-fr-unseen="0">Tous <span>${all.length}</span></button>
