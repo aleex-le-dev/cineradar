@@ -13,6 +13,8 @@ window.SRV = {
   },
   bodies: [],
   prefs: { plats: ['canal'], u: 9 },
+  pseudo: '',
+  friends: [],
 };
 (() => {
   const real = window.fetch.bind(window);
@@ -20,10 +22,26 @@ window.SRV = {
   window.fetch = (u, o) => {
     u = String(u);
     if (!u.startsWith('api.php')) return real(u, o);
-    const a = u.split('action=')[1];
+    const a = u.split('action=')[1].split('#')[0];
     const body = o?.body ? JSON.parse(o.body) : null;
     if (a === 'config') return reply({ clientId: 'x', vapid: '', cronAt: Math.floor(Date.now() / 1000) - 3 * 86400 });
-    if (a === 'me') return reply({ name: 'Test', email: 'test@example.com' });
+    if (a === 'me') return reply({ name: 'Test', email: 'test@example.com', pseudo: SRV.pseudo });
+    // amis : un seul autre compte, « Pandou »
+    const q = new URLSearchParams(u.split('?')[1]);
+    const fail = (error, status) => Promise.resolve(new Response(JSON.stringify({ error }), { status }));
+    if (a.startsWith('pseudo-check')) return reply({ ok: q.get('p').toLowerCase() !== 'pandou' });
+    if (a === 'pseudo') { if (body.pseudo.toLowerCase() === 'pandou') return fail('Ce pseudo est déjà pris', 409); SRV.pseudo = body.pseudo; return reply({ ok: true, pseudo: body.pseudo }); }
+    if (a === 'friends') return reply({ pseudo: SRV.pseudo, friends: SRV.friends.map((p) => ({ pseudo: p, movie: 1, tv: 1 })) });
+    if (a === 'friend-add') {
+      if (body.pseudo.toLowerCase() !== 'pandou') return fail('Aucun compte avec ce pseudo', 404);
+      if (!SRV.friends.includes('Pandou')) SRV.friends.push('Pandou');
+      return reply({ pseudo: 'Pandou', movie: 1, tv: 1 });
+    }
+    if (a === 'friend-del') { SRV.friends = SRV.friends.filter((p) => p !== body.pseudo); return reply({ ok: true }); }
+    if (a.startsWith('friend&')) return reply({
+      movie: [{ id: 27205, title: 'Inception', year: '2010', poster: null, vote: 8.4, votes: 1, genres: [28] }],
+      tv: [{ id: 1396, title: 'Breaking Bad', year: '2008', poster: null, vote: 8.9, votes: 1, genres: [18] }],
+    });
     if (a === 'lists') return reply({ ...structuredClone(SRV.lists), now: Date.now() });
     if (a === 'prefs') { if (body && body.u > SRV.prefs.u) SRV.prefs = body; return reply(SRV.prefs); }
     if (a === 'save') {

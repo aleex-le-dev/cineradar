@@ -41,6 +41,7 @@ document.querySelector('main').addEventListener('click', (e) => {
   if (stBtn) {
     chooseStatus(+stBtn.dataset.id, stBtn.dataset.status, stBtn.dataset.type || state.type);
     if (!el.results.hidden) renderResults(); // la recherche reste ouverte, le choix s'affiche
+    if (!fr.el.hidden) renderFriends();
     return;
   }
 
@@ -509,6 +510,8 @@ function closeLayer(name) {
   else if (name === 'search') { closeSearch(); el.q.blur(); }
   else if (name === 'home') goHome();
   else if (name === 'deck') pushLayer('deck'); // classement obligatoire : on reste dessus
+  else if (name === 'friend') { fr.open = null; fr.error = ''; renderFriends(); }
+  else if (name === 'friends') hideFriends();
 }
 addEventListener('popstate', (e) => {
   const d = e.state?.crDepth ?? 0;

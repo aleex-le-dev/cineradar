@@ -198,6 +198,7 @@ async function showLogin(error = '', withGoogle = true) {
   render();
   closeSheet();
   if (el.imp.open) el.imp.close();
+  $('#friends').hidden = true;
   el.auth.hidden = false;
   document.body.classList.add('locked');
   authError(error);
@@ -218,6 +219,7 @@ async function onGoogleCredential({ credential }) {
   authError('');
   try {
     await enter(await api('login', { credential }));
+    if (state.user && !state.user.pseudo) setTimeout(() => openPseudo(true), 600); // nouveau : on choisit son pseudo
   } catch (e) {
     authError('Connexion refusée : ' + e.message);
   }
@@ -294,7 +296,9 @@ function renderUser() {
     img.onload = () => el.userBtn.replaceChildren(img); // la photo remplace l'initiale une fois chargée
     img.src = u.picture;
   }
-  el.userMenu.querySelector('.who').innerHTML = `<b>${esc(u.name)}</b><span>${esc(u.email)}</span>`;
+  el.userMenu.querySelector('.who').innerHTML = `<b>${esc(u.name)}</b><span>${esc(u.email)}</span>`
+    + (u.pseudo ? `<span class="who-pseudo">Pseudo : <b>${esc(u.pseudo)}</b></span>` : '');
+  $('#pseudoBtn').textContent = u.pseudo ? 'Modifier mon pseudo' : 'Choisir mon pseudo';
 }
 
 async function logout() {

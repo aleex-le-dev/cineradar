@@ -1,6 +1,6 @@
 <?php
 // CinéRadar — mini API : connexion Google + une liste par compte.
-// Actions : config, me, login, logout, lists, save, export, delete   (api.php?action=…)
+// Actions : config, me, login, logout, lists, save, export, delete, prefs, push-*, pseudo, friends…   (api.php?action=…)
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
@@ -250,6 +250,49 @@ function vapidKeys(): array {
 }
 
 function prefsFile(array $user, string $secret): string { return substr(dataFile($user, $secret), 0, -4) . '.prefs.php'; }
+// ---------- Amis : pseudo unique (registre commun) + liste d'amis par compte ----------
+// data/_pseudos.php : "pseudo en minuscules" => ["h" => compte, "p" => pseudo tel qu'écrit]
+// <compte>.social.php : ["pseudo" => …, "friends" => [comptes…]] (les amis sont gardés par compte :
+// un changement de pseudo ne casse rien)
+const PSEUDO_RE = '/^[\p{L}\p{N}_.-]{3,20}$/u';
+const MAX_FRIENDS = 200;
+function userHash(array $user, string $secret): string { return basename(dataFile($user, $secret), '.php'); }
+function socialFile(string $h): string { return DATA_DIR . '/' . $h . '.social.php'; }
+function pseudoKey(string $p): string { return mb_strtolower(trim($p)); }
+function loadPseudos(): array { return readGuarded(DATA_DIR . '/_pseudos.php') ?? []; }
+function loadSocial(string $h): array {
+    $s = readGuarded(socialFile($h)) ?? [];
+    return ['pseudo' => (string) ($s['pseudo'] ?? ''), 'friends' => array_values(array_filter($s['friends'] ?? [], 'is_string'))];
+}
+// compte derrière un pseudo (null si inconnu ou compte supprimé entre-temps)
+function pseudoOwner(array $reg, string $p): ?string {
+    $e = $reg[pseudoKey($p)] ?? null;
+    return $e && is_file(socialFile($e['h'])) && loadSocial($e['h'])['pseudo'] !== '' ? $e['h'] : null;
+}
+// modification du registre : un seul à la fois
+function withPseudos(callable $fn): mixed {
+    ensureDataDir();
+    $lock = fopen(DATA_DIR . '/_pseudos.lock', 'c');
+    flock($lock, LOCK_EX);
+    try { return $fn(loadPseudos()); } finally { flock($lock, LOCK_UN); fclose($lock); }
+}
+// titres aimés (déjà vus + « J'ai aimé ») d'un compte, sans rien d'autre de sa liste
+function likedOf(string $h): array {
+    $l = loadLists(DATA_DIR . '/' . $h . '.php');
+    $keep = ['id', 'title', 'year', 'poster', 'backdrop', 'vote', 'votes', 'overview', 'genres'];
+    $out = [];
+    foreach (['movie', 'tv'] as $t) {
+        $out[$t] = [];
+        foreach ($l[$t] ?? [] as $i) {
+            $like = ($i['like'] ?? 0) ?: (($i['rate'] ?? 0) ? (($i['rate'] >= 3) ? 1 : -1) : 0);
+            if (($i['status'] ?? '') === 'seen' && $like === 1) $out[$t][] = array_intersect_key($i, array_flip($keep));
+        }
+    }
+    return $out;
+}
+function publicMe(array $user, string $secret): array {
+    return publicUser($user) + ['pseudo' => loadSocial(userHash($user, $secret))['pseudo']];
+}
 function pushFile(array $user, string $secret): string { return substr(dataFile($user, $secret), 0, -4) . '.push.php'; }
 function loadPush(string $f): array { return readGuarded($f) ?? ['subs' => [], 'events' => []]; }
 
@@ -495,7 +538,7 @@ switch ("$method $action") {
     case 'POST login':
         $user = verifyGoogle((string) ($body['credential'] ?? ''), $CLIENT_ID);
         issueSession($user, $SECRET);
-        out(publicUser($user));
+        out(publicMe($user, $SECRET));
 
     case 'POST logout':
         setAuthCookie('', time() - 3600);
@@ -506,12 +549,13 @@ switch ("$method $action") {
         // session prolongée à chaque visite (au plus une fois par jour) : on ne se fait plus déconnecter
         // 30 jours après la connexion si on utilise le site régulièrement
         if (($user['exp'] ?? 0) - time() < (SESSION_DAYS - 1) * 86400) { unset($user['exp']); issueSession($user, $SECRET); }
-        out(publicUser($user));
+        out(publicMe($user, $SECRET));
 
     case 'GET lists':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
         $file = dataFile($user, $SECRET);
-        if (is_file($file)) @touch($file); // date de dernière activité (durée de conservation)
+        // date de dernière activité (durée de conservation) : la liste, et les fichiers rarement réécrits
+        foreach ([$file, prefsFile($user, $SECRET), socialFile(userHash($user, $SECRET))] as $f) if (is_file($f)) @touch($f);
         purgeInactive();
         $l = loadLists($file);
         out(['movie' => $l['movie'] ?? [], 'tv' => $l['tv'] ?? [], 'cal' => $l['cal'] ?? [], 'gone' => goneIds($l['del'] ?? []), 'now' => nowMs()]);
@@ -531,6 +575,11 @@ switch ("$method $action") {
             'compte' => publicUser($user),
             'listes' => array_intersect_key(loadLists(dataFile($user, $SECRET)), ['movie' => 1, 'tv' => 1]),
             'preferences' => readGuarded(prefsFile($user, $SECRET)) ?? [],
+            'amis' => (function () use ($user, $SECRET) {
+                $s = loadSocial(userHash($user, $SECRET));
+                $names = array_column(loadPseudos(), 'p', 'h');
+                return ['pseudo' => $s['pseudo'], 'amis' => array_values(array_filter(array_map(fn($h) => $names[$h] ?? null, $s['friends'])))];
+            })(),
         ]);
 
     // RGPD : droit à l'effacement (supprime la liste et ferme la session)
@@ -541,6 +590,12 @@ switch ("$method $action") {
         @unlink($file . '.lock');
         @unlink(pushFile($user, $SECRET)); // abonnements aux notifications et dates de sortie
         @unlink(prefsFile($user, $SECRET)); // mes plateformes
+        $h = userHash($user, $SECRET); // pseudo libéré, liste d'amis effacée
+        withPseudos(function ($reg) use ($h) {
+            $reg = array_filter($reg, fn($e) => $e['h'] !== $h);
+            writeGuarded(DATA_DIR . '/_pseudos.php', $reg);
+        });
+        @unlink(socialFile($h));
         setAuthCookie('', time() - 3600);
         out(['ok' => true]);
 
@@ -562,6 +617,73 @@ switch ("$method $action") {
             writeGuarded($f, $cur);
         }
         out($cur);
+
+    // ----- Pseudo et amis -----
+    case 'GET pseudo-check': // disponibilité, pendant la saisie
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $p = trim((string) ($_GET['p'] ?? ''));
+        if (!preg_match(PSEUDO_RE, $p)) out(['ok' => false, 'why' => 'invalid']);
+        $owner = pseudoOwner(loadPseudos(), $p);
+        out(['ok' => $owner === null || $owner === userHash($user, $SECRET), 'why' => 'taken']);
+
+    case 'POST pseudo':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $p = trim((string) ($body['pseudo'] ?? ''));
+        if (!preg_match(PSEUDO_RE, $p)) fail('Pseudo : 3 à 20 lettres, chiffres, « _ », « . » ou « - »', 400);
+        $h = userHash($user, $SECRET);
+        withPseudos(function ($reg) use ($p, $h) {
+            $owner = pseudoOwner($reg, $p);
+            if ($owner !== null && $owner !== $h) fail('Ce pseudo est déjà pris', 409);
+            $reg = array_filter($reg, fn($e) => $e['h'] !== $h); // l'ancien pseudo est libéré
+            $reg[pseudoKey($p)] = ['h' => $h, 'p' => $p];
+            $s = loadSocial($h);
+            $s['pseudo'] = $p;
+            writeGuarded(socialFile($h), $s);
+            writeGuarded(DATA_DIR . '/_pseudos.php', $reg);
+        });
+        out(['ok' => true, 'pseudo' => $p]);
+
+    case 'GET friends':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $s = loadSocial(userHash($user, $SECRET));
+        $names = array_column(loadPseudos(), 'p', 'h');
+        $list = [];
+        foreach ($s['friends'] as $fh) {
+            if (!isset($names[$fh]) || !is_file(socialFile($fh))) continue; // compte supprimé
+            $l = likedOf($fh);
+            $list[] = ['pseudo' => $names[$fh], 'movie' => count($l['movie']), 'tv' => count($l['tv'])];
+        }
+        out(['pseudo' => $s['pseudo'], 'friends' => $list]);
+
+    case 'POST friend-add':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $h = userHash($user, $SECRET);
+        $fh = pseudoOwner(loadPseudos(), (string) ($body['pseudo'] ?? '')) ?? fail('Aucun compte avec ce pseudo', 404);
+        if ($fh === $h) fail("C'est ton propre pseudo", 400);
+        $s = loadSocial($h);
+        if (!in_array($fh, $s['friends'], true)) {
+            if (count($s['friends']) >= MAX_FRIENDS) fail('Trop d\'amis (' . MAX_FRIENDS . ' au maximum)', 400);
+            $s['friends'][] = $fh;
+            writeGuarded(socialFile($h), $s);
+        }
+        $l = likedOf($fh);
+        out(['pseudo' => loadPseudos()[pseudoKey((string) $body['pseudo'])]['p'], 'movie' => count($l['movie']), 'tv' => count($l['tv'])]);
+
+    case 'POST friend-del':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $h = userHash($user, $SECRET);
+        $fh = pseudoOwner(loadPseudos(), (string) ($body['pseudo'] ?? ''));
+        $s = loadSocial($h);
+        $s['friends'] = array_values(array_filter($s['friends'], fn($x) => $x !== $fh));
+        writeGuarded(socialFile($h), $s);
+        out(['ok' => true]);
+
+    // titres aimés d'un ami (seulement s'il est dans ma liste d'amis)
+    case 'GET friend':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $fh = pseudoOwner(loadPseudos(), (string) ($_GET['p'] ?? '')) ?? fail('Aucun compte avec ce pseudo', 404);
+        if (!in_array($fh, loadSocial(userHash($user, $SECRET))['friends'], true)) fail("Ajoute-le d'abord à tes amis", 403);
+        out(likedOf($fh));
 
     // ----- Notifications -----
     case 'POST push-sub':

@@ -9,6 +9,7 @@ Une web app minimaliste, pensée pour le mobile, qui suggère des films et des s
 - La section **Pour toi** affiche aussitôt les titres similaires, **triés par note**, les mieux notés en premier.
 - Les titres avec moins de 80 votes sont écartés, et un badge `×N` indique qu'un titre est recommandé par plusieurs éléments de ta liste.
 - La liste est sauvegardée dans le navigateur (localStorage).
+- **Mes amis** (menu du compte) : chacun choisit un pseudo unique (après la connexion Google ou depuis le profil, modifiable s'il est libre). On ajoute un ami avec son pseudo pour voir les films et séries qu'il a aimés, et les ajouter à sa propre liste.
 
 ## Lancer
 

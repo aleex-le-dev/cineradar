@@ -72,6 +72,7 @@ function render() {
 
 function renderNow() {
   const { type } = state;
+  if (!$('#friends').hidden) renderFriends(); // page « Mes amis » ouverte : ses interrupteurs suivent
   const agendaOn = state.view === 'agenda';
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active',
     agendaOn ? b.dataset.view === 'agenda' : b.dataset.type === type));

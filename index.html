@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=69">
+  <link rel="stylesheet" href="style.css?v=70">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -68,6 +68,8 @@
         <p id="cronInfo" class="sync-info cron-info" hidden></p>
         <button id="logoutBtn" class="btn ghost">Se déconnecter</button>
         <div class="menu-links">
+          <button id="friendsBtn" class="text-btn">Mes amis</button>
+          <button id="pseudoBtn" class="text-btn">Choisir mon pseudo</button>
           <button id="platsBtn" class="text-btn">Mes plateformes</button>
           <button id="csvBtn" class="text-btn">Exporter ma liste (tableur)</button>
           <button id="installMenu" class="text-btn" hidden>Installer l'application</button>
@@ -192,6 +194,15 @@
       <div id="notifBox" class="notif-box" hidden></div>
       <div id="agendaFilter" class="chips"></div>
       <div id="agendaBody"></div>
+    </section>
+
+    <!-- Mes amis : ajout par pseudo, puis leurs films et séries aimés -->
+    <section id="friends" class="friends" hidden aria-label="Mes amis">
+      <div class="fr-top">
+        <button class="fr-back" data-fr-back aria-label="Retour"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2 id="frTitle">Mes amis</h2>
+      </div>
+      <div id="frBody" class="fr-body"></div>
     </section>
 
     <p class="love">Fait par amour pour Pandou <span aria-label="cœur">❤️</span></p>
@@ -348,9 +359,22 @@
     </form>
   </dialog>
 
+  <dialog id="pseudoDialog" class="pseudo">
+    <form id="pseudoForm" novalidate>
+      <h3 id="pseudoTitle">Choisis ton pseudo</h3>
+      <p class="muted">Tes amis t'ajoutent avec ce pseudo et voient les films et séries que tu as aimés (rien d'autre). Tu peux le changer quand tu veux.</p>
+      <input id="pseudoInput" type="text" placeholder="ex. pandou" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" aria-label="Pseudo">
+      <p id="pseudoMsg" class="pseudo-msg" aria-live="polite"></p>
+      <div class="dlg-actions">
+        <button type="button" id="pseudoLater" class="btn ghost">Plus tard</button>
+        <button type="submit" id="pseudoSave" class="btn">Valider</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=69"></script>
+  <script src="app.js?v=70"></script>
 </body>
 </html>

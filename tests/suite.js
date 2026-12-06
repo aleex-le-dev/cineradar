@@ -181,6 +181,51 @@
     state.lists.movie = state.lists.movie.filter((i) => i.id < 900000);
     renderNow();
 
+    // --- amis : pseudo puis liste d'amis et leurs titres aimés
+    check('menu : « Choisir mon pseudo » sans pseudo', $1('#pseudoBtn').textContent === 'Choisir mon pseudo');
+    openPseudo(true);
+    $1('#pseudoInput').value = 'pandou';
+    $1('#pseudoInput').dispatchEvent(new Event('input'));
+    await wait(700);
+    check('pseudo pris signalé pendant la saisie', $1('#pseudoMsg').textContent.includes('Déjà pris'), $1('#pseudoMsg').textContent);
+    $1('#pseudoInput').value = 'Te';
+    $1('#pseudoForm').requestSubmit();
+    await wait(100);
+    check('pseudo trop court refusé', $1('#pseudoDialog').open && $1('#pseudoMsg').classList.contains('bad'));
+    $1('#pseudoInput').value = 'Testeur';
+    $1('#pseudoForm').requestSubmit();
+    await wait(300);
+    check('pseudo enregistré', SRV.pseudo === 'Testeur' && state.user.pseudo === 'Testeur' && !$1('#pseudoDialog').open);
+    check('pseudo dans le menu', $1('#userMenu .who').textContent.includes('Testeur') && $1('#pseudoBtn').textContent === 'Modifier mon pseudo');
+    openFriends();
+    await wait(300);
+    check('page Mes amis ouverte, vide', !$1('#friends').hidden && $1('#frBody').textContent.includes('Ajoute un ami'));
+    $1('#frInput').value = 'personne';
+    $1('#frAdd').requestSubmit();
+    await wait(300);
+    check('pseudo inconnu : rien ajouté', !$1('.fr-row') && el.toast.textContent.includes('Aucun compte'), el.toast.textContent);
+    $1('#frInput').value = 'pandou';
+    $1('#frAdd').requestSubmit();
+    await wait(300);
+    check('ami ajouté', SRV.friends[0] === 'Pandou' && $1('[data-friend="Pandou"]'));
+    $1('[data-friend="Pandou"]').click();
+    await wait(400);
+    check("films aimés de l'ami, en commun signalé", $1('#frTitle').textContent === 'Pandou' && $1('#frBody .tile .name')?.textContent === 'Inception' && $1('#frBody .fr-both'));
+    $1('[data-fr-type="tv"]').click();
+    $1('#frBody [data-status="todo"]').click();
+    await wait(100);
+    check("série de l'ami ajoutée à ma liste « À voir »", tv(1396)?.status === 'todo' && $1('#frBody .st.on')?.textContent === 'À voir');
+    remove(1396, 'tv'); state.undo = null;
+    history.back();
+    await wait(400);
+    check('retour : liste des amis', !$1('#friends').hidden && $1('[data-friend="Pandou"]'));
+    $1('[data-fr-del="Pandou"]').click();
+    await wait(200);
+    check('ami retiré', !SRV.friends.length && !$1('.fr-row'));
+    $1('[data-fr-back]').click();
+    await wait(400);
+    check('page Mes amis fermée', $1('#friends').hidden);
+
     check('aucune erreur JavaScript', !window.__errors?.length, (window.__errors || []).join(' | '));
   }
 
