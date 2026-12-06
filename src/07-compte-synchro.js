@@ -336,10 +336,13 @@ function renderThemeSeg() {
   });
 }
 renderThemeSeg();
-settingsDlg.addEventListener('click', (e) => {
-  if (e.target === settingsDlg || e.target.closest('[data-set-close]')) settingsDlg.close();
+// menu du profil : « Thème  Sombre | Clair » (le menu reste ouvert)
+el.userMenu.addEventListener('click', (e) => {
   const th = e.target.closest('[data-theme-set]');
   if (th) setTheme(th.dataset.themeSet);
+});
+settingsDlg.addEventListener('click', (e) => {
+  if (e.target === settingsDlg || e.target.closest('[data-set-close]')) settingsDlg.close();
 });
 
 // RGPD : télécharger toutes ses données (fichier JSON)

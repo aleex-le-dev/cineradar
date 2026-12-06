@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 83;                    // affichée dans le menu du compte
+const APP_VERSION = 84;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -2781,10 +2781,13 @@ function renderThemeSeg() {
   });
 }
 renderThemeSeg();
-settingsDlg.addEventListener('click', (e) => {
-  if (e.target === settingsDlg || e.target.closest('[data-set-close]')) settingsDlg.close();
+// menu du profil : « Thème  Sombre | Clair » (le menu reste ouvert)
+el.userMenu.addEventListener('click', (e) => {
   const th = e.target.closest('[data-theme-set]');
   if (th) setTheme(th.dataset.themeSet);
+});
+settingsDlg.addEventListener('click', (e) => {
+  if (e.target === settingsDlg || e.target.closest('[data-set-close]')) settingsDlg.close();
 });
 
 // RGPD : télécharger toutes ses données (fichier JSON)

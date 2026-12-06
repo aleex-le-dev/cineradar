@@ -278,6 +278,7 @@
     state.lists.movie = keep; renderNow();
 
     // --- thème : sombre par défaut, clair au choix (mémorisé)
+    check('choix du thème dans le menu du profil', !!$1('#userMenu [data-theme-set="light"]') && !$1('#settingsDialog [data-theme-set]'));
     check('thème sombre par défaut', !document.documentElement.dataset.theme && $1('[data-theme-set="dark"]').classList.contains('on'));
     $1('[data-theme-set="light"]').click();
     check('thème clair appliqué et mémorisé', document.documentElement.dataset.theme === 'light' && store.get('theme') === 'light'
