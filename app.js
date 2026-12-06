@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 63;                    // affichée dans le menu du compte
+const APP_VERSION = 64;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -20,6 +20,8 @@ const ICON = {
   clock: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   cal:   '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 12.5v5M9.5 15h5"/></svg>',
   calDone: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>',
+  up:    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>',
+  down:  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>',
   eye:   '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
 };
 
@@ -1054,7 +1056,7 @@ function mineHTML(id, type) {
     // même interrupteur que « À voir | Déjà vu »
     const lk = likeOf(it);
     const b = (v, label) => `<button class="st ${lk === v ? 'on' : ''}" data-like="${v}" aria-pressed="${lk === v}">${label}</button>`;
-    html += `<div class="mine-row"><span class="mine-label">Mon avis</span><div class="status-toggle big like" role="group" aria-label="Mon avis">${b(1, '👍 J’ai aimé')}${b(-1, '👎 Pas aimé')}</div></div>`;
+    html += `<div class="mine-row"><span class="mine-label">Mon avis</span><div class="status-toggle big like" role="group" aria-label="Mon avis">${b(1, `${ICON.up}J’ai aimé`)}${b(-1, `${ICON.down}Pas aimé`)}</div></div>`;
   }
   if (type === 'tv') {
     // saisons et nombre d'épisodes : fiche TMDB déjà en cache (sinon, on affiche quand elle arrive)

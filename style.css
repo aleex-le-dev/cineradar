@@ -1421,19 +1421,27 @@ dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }
   margin: 0 auto;
 }
 .deck-btn {
-  height: 54px;
-  padding: 0 16px;
-  border-radius: 999px;
-  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 18px;
+  border-radius: 16px;
+  font-size: 15.5px;
   font-weight: 700;
-  background: var(--surface);
-  border: 2px solid var(--line);
-  transition: transform .15s, opacity .2s;
+  letter-spacing: .01em;
+  border: 1px solid transparent;
+  transition: transform .15s var(--ease), background .2s, border-color .2s, opacity .2s;
 }
-.deck-btn:active { transform: scale(.95); }
+.deck-btn svg { flex-shrink: 0; }
+.deck-btn:active { transform: scale(.96); }
 .deck-btn:disabled { opacity: .3; }
-.deck-btn.todo { color: var(--accent); border-color: #ff4d6d55; } /* pas aimé */
-.deck-btn.seen { color: #4ade80; border-color: #4ade8055; }
+/* pas aimé : rouge discret ; j'ai aimé : vert */
+.deck-btn.todo { color: #ff7a8f; background: #ff4d6d17; border-color: #ff4d6d3d; }
+.deck-btn.todo:hover { background: #ff4d6d26; border-color: #ff4d6d66; }
+.deck-btn.seen { color: #0a0a0c; background: #4ade80; border-color: #4ade80; box-shadow: 0 8px 22px #4ade8033; }
+.deck-btn.seen:hover { background: #5fe590; }
 .deck-btn.skip { font-size: 13px; color: var(--muted); }
 
 .deck-end {
@@ -1747,6 +1755,12 @@ dialog.plats { width: min(92vw, 420px); margin: auto; }
 .status-toggle.big .st:hover { color: var(--text); }
 .status-toggle.big .st.on { background: var(--text); color: #0a0a0c; }
 .mine-row .status-toggle.big { flex: 1; }
-.deck-later { display: block; margin: 4px auto 0; padding: 8px 16px; font-size: 14px; color: var(--muted); }
-.deck-later:hover { color: var(--text); }
+.deck-later {
+  display: block; margin: 10px auto 0; padding: 9px 18px; border-radius: 999px;
+  font-size: 14px; font-weight: 600; color: var(--muted); border: 1px solid var(--line);
+  transition: color .2s, border-color .2s, background .2s;
+}
+.deck-later:hover { color: var(--text); border-color: #ffffff33; background: #ffffff08; }
+/* fiche : icônes dans « J'ai aimé | Pas aimé » */
+.status-toggle.like .st { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .more-sentinel { grid-column: 1 / -1; height: 1px; }

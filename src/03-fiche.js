@@ -253,7 +253,7 @@ function mineHTML(id, type) {
     // même interrupteur que « À voir | Déjà vu »
     const lk = likeOf(it);
     const b = (v, label) => `<button class="st ${lk === v ? 'on' : ''}" data-like="${v}" aria-pressed="${lk === v}">${label}</button>`;
-    html += `<div class="mine-row"><span class="mine-label">Mon avis</span><div class="status-toggle big like" role="group" aria-label="Mon avis">${b(1, '👍 J’ai aimé')}${b(-1, '👎 Pas aimé')}</div></div>`;
+    html += `<div class="mine-row"><span class="mine-label">Mon avis</span><div class="status-toggle big like" role="group" aria-label="Mon avis">${b(1, `${ICON.up}J’ai aimé`)}${b(-1, `${ICON.down}Pas aimé`)}</div></div>`;
   }
   if (type === 'tv') {
     // saisons et nombre d'épisodes : fiche TMDB déjà en cache (sinon, on affiche quand elle arrive)
