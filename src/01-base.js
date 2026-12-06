@@ -1,8 +1,9 @@
 // ---------- Config ----------
-const APP_VERSION = 86;                    // affichée dans le menu du compte
+const APP_VERSION = 87;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
+const YEAR_FROM_DEFAULT = 2000;           // curseur « Années » : début par défaut
 const MIN_VOTES = 80;                      // ignore les notes peu fiables
 const CACHE_TTL = 3 * 24 * 3600 * 1000;    // 3 jours
 const RECO_PAGE = 24;                      // recos affichées d'un coup, la suite arrive en défilant
@@ -55,8 +56,8 @@ const state = {
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
   filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, // « Sur mes plateformes » : seulement si on coche la case (il s'activait tout seul avant : remis à zéro une fois)
   mine: store.get('mineOptIn', false) && !!store.get('filters', {}).mine, sort: ['reco', 'year'].includes(store.get('filters', {}).sort) ? store.get('filters', {}).sort : 'vote',
-  // curseur « Années » : bornes choisies (null = sans limite)
-  yFrom: store.get('filters', {}).yFrom ?? null, yTo: store.get('filters', {}).yTo ?? null },
+  // curseur « Années » : de 2000 à aujourd'hui par défaut (yFrom 0 = sans limite, choisi exprès)
+  yFrom: store.get('filters', {}).yFrom ?? YEAR_FROM_DEFAULT, yTo: store.get('filters', {}).yTo ?? null },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie

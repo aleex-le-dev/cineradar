@@ -185,7 +185,7 @@ function renderPage() {
   $('#fMine').checked = f.mine;
   const yr = sel ? null : syncYearRange(raw);
   const base = raw.filter((r) => !(f.noAnime && isAnime(r))
-    && (!yr || (+r.year >= yr.from && +r.year <= yr.to)));
+    && (!yr || ((+r.year || 0) >= yr.from && (+r.year || 0) <= yr.to)));
 
   // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
   //  - « En français uniquement » : disponibilité en France
@@ -327,19 +327,20 @@ el.clearQ.addEventListener('click', () => { closeSearch(); el.q.focus(); });
 
 
 // ---------- Curseur « Années » de « Pour toi » : de … à … ----------
-// Bornes : de l'année la plus ancienne des recommandations à l'année en cours.
-// Renvoie la plage active, ou null si le curseur couvre tout (aucun filtre).
+// Bornes : de l'année la plus ancienne des recommandations à l'année en cours (jamais après).
+// Renvoie la plage à garder : jamais au-delà de l'année en cours ; sans début si la poignée est au bout
+// (les titres sans année restent alors affichés).
 function syncYearRange(raw) {
   const now = new Date().getFullYear();
   const years = raw.map((r) => +r.year).filter((y) => y > 1800);
-  const lo = Math.min(now, ...years), hi = Math.max(now, ...years);
+  const lo = Math.min(now, ...years), hi = now;
   const from = Math.min(Math.max(state.filters.yFrom ?? lo, lo), hi);
   const to = Math.max(Math.min(state.filters.yTo ?? hi, hi), from);
   const a = $('#yrFrom'), b = $('#yrTo');
   for (const i of [a, b]) { i.min = lo; i.max = hi; }
   a.value = from; b.value = to;
   paintYearRange(lo, hi, from, to);
-  return from > lo || to < hi ? { from, to } : null;
+  return { from: from > lo ? from : -Infinity, to };
 }
 function paintYearRange(lo, hi, from, to) {
   const span = hi - lo || 1, w = $('#yearRange .yr-track');

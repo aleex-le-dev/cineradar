@@ -569,7 +569,7 @@ for (const id of ['#yrFrom', '#yrTo']) {
   $(id).addEventListener('input', (e) => {
     const a = $('#yrFrom'), b = $('#yrTo'), lo = +a.min, hi = +a.max;
     if (+a.value > +b.value) (e.target === a ? a : b).value = e.target === a ? b.value : a.value;
-    state.filters.yFrom = +a.value > lo ? +a.value : null;
+    state.filters.yFrom = +a.value > lo ? +a.value : 0;
     state.filters.yTo = +b.value < hi ? +b.value : null;
     paintYearRange(lo, hi, +a.value, +b.value);
     store.set('filters', state.filters);

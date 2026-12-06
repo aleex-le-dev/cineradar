@@ -1,8 +1,9 @@
 // ---------- Config ----------
-const APP_VERSION = 86;                    // affichée dans le menu du compte
+const APP_VERSION = 87;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
+const YEAR_FROM_DEFAULT = 2000;           // curseur « Années » : début par défaut
 const MIN_VOTES = 80;                      // ignore les notes peu fiables
 const CACHE_TTL = 3 * 24 * 3600 * 1000;    // 3 jours
 const RECO_PAGE = 24;                      // recos affichées d'un coup, la suite arrive en défilant
@@ -55,8 +56,8 @@ const state = {
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
   filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, // « Sur mes plateformes » : seulement si on coche la case (il s'activait tout seul avant : remis à zéro une fois)
   mine: store.get('mineOptIn', false) && !!store.get('filters', {}).mine, sort: ['reco', 'year'].includes(store.get('filters', {}).sort) ? store.get('filters', {}).sort : 'vote',
-  // curseur « Années » : bornes choisies (null = sans limite)
-  yFrom: store.get('filters', {}).yFrom ?? null, yTo: store.get('filters', {}).yTo ?? null },
+  // curseur « Années » : de 2000 à aujourd'hui par défaut (yFrom 0 = sans limite, choisi exprès)
+  yFrom: store.get('filters', {}).yFrom ?? YEAR_FROM_DEFAULT, yTo: store.get('filters', {}).yTo ?? null },
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
@@ -680,7 +681,7 @@ function renderPage() {
   $('#fMine').checked = f.mine;
   const yr = sel ? null : syncYearRange(raw);
   const base = raw.filter((r) => !(f.noAnime && isAnime(r))
-    && (!yr || (+r.year >= yr.from && +r.year <= yr.to)));
+    && (!yr || ((+r.year || 0) >= yr.from && (+r.year || 0) <= yr.to)));
 
   // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
   //  - « En français uniquement » : disponibilité en France
@@ -822,19 +823,20 @@ el.clearQ.addEventListener('click', () => { closeSearch(); el.q.focus(); });
 
 
 // ---------- Curseur « Années » de « Pour toi » : de … à … ----------
-// Bornes : de l'année la plus ancienne des recommandations à l'année en cours.
-// Renvoie la plage active, ou null si le curseur couvre tout (aucun filtre).
+// Bornes : de l'année la plus ancienne des recommandations à l'année en cours (jamais après).
+// Renvoie la plage à garder : jamais au-delà de l'année en cours ; sans début si la poignée est au bout
+// (les titres sans année restent alors affichés).
 function syncYearRange(raw) {
   const now = new Date().getFullYear();
   const years = raw.map((r) => +r.year).filter((y) => y > 1800);
-  const lo = Math.min(now, ...years), hi = Math.max(now, ...years);
+  const lo = Math.min(now, ...years), hi = now;
   const from = Math.min(Math.max(state.filters.yFrom ?? lo, lo), hi);
   const to = Math.max(Math.min(state.filters.yTo ?? hi, hi), from);
   const a = $('#yrFrom'), b = $('#yrTo');
   for (const i of [a, b]) { i.min = lo; i.max = hi; }
   a.value = from; b.value = to;
   paintYearRange(lo, hi, from, to);
-  return from > lo || to < hi ? { from, to } : null;
+  return { from: from > lo ? from : -Infinity, to };
 }
 function paintYearRange(lo, hi, from, to) {
   const span = hi - lo || 1, w = $('#yearRange .yr-track');
@@ -3042,7 +3044,7 @@ for (const id of ['#yrFrom', '#yrTo']) {
   $(id).addEventListener('input', (e) => {
     const a = $('#yrFrom'), b = $('#yrTo'), lo = +a.min, hi = +a.max;
     if (+a.value > +b.value) (e.target === a ? a : b).value = e.target === a ? b.value : a.value;
-    state.filters.yFrom = +a.value > lo ? +a.value : null;
+    state.filters.yFrom = +a.value > lo ? +a.value : 0;
     state.filters.yTo = +b.value < hi ? +b.value : null;
     paintYearRange(lo, hi, +a.value, +b.value);
     store.set('filters', state.filters);
