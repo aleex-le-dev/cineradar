@@ -288,8 +288,9 @@ function progNext(it, d) {
 function sheetActions(item, type) {
   const cur = state.lists[type].find((i) => i.id === item.id);
   const st = cur?.status;
-  const b = (status, label) => `<button class="btn sa-btn ${status} ${st === status ? 'on' : ''}" data-sheet-status="${status}" data-id="${item.id}" data-type="${type}" aria-pressed="${st === status}">${st === status ? '✓ ' : ''}${label}</button>`;
-  return `<div class="sa-row">${b('todo', 'À voir')}${b('seen', 'Déjà vu')}</div>`
+  // même interrupteur que sur les affiches, en grand
+  const b = (status, label) => `<button class="st ${st === status ? 'on' : ''}" data-sheet-status="${status}" data-id="${item.id}" data-type="${type}" aria-pressed="${st === status}">${label}</button>`;
+  return `<div class="status-toggle big" role="group" aria-label="À voir ou déjà vu ?">${b('todo', 'À voir')}${b('seen', 'Déjà vu')}</div>`
     + (cur ? `<button class="text-btn sa-remove" data-toggle="${item.id}" data-type="${type}">Retirer de ma liste</button>` : '');
 }
 

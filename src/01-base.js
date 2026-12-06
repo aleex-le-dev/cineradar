@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 53;                    // affichée dans le menu du compte
+const APP_VERSION = 54;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -209,9 +209,8 @@ const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupé
 // ---------- Liste ----------
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
-  // nouveau titre : « À classer » jusqu'à ce qu'on choisisse « À voir » ou « Déjà vu » sur son affiche
-  // (import Netflix : « Déjà vu » ; ajout depuis l'agenda « À venir » : « À voir »)
-  state.lists[type].push({ ...item, status: item.status || 'wait', u: stamp() });
+  // classé dès l'ajout (« À voir » ou « Déjà vu » choisi sur l'affiche) ; sans choix : « À voir »
+  state.lists[type].push({ ...item, status: item.status || 'todo', u: stamp() });
   delete state.removed[type][item.id];
   state.gone[type].delete(item.id);
   saveLists();
@@ -219,6 +218,22 @@ function add(item, type = state.type, { silent = false } = {}) {
   render();
   fetchReco(type, item.id);
   return true;
+}
+
+// Interrupteur « À voir | Déjà vu » (affiches, recherche, fiche) : ajoute le titre déjà classé,
+// ou change son classement s'il est dans la liste
+function statusSwitch(item, type, extra = '') {
+  const st = state.lists[type].find((i) => i.id === item.id)?.status;
+  const b = (status, label) => `<span class="st ${st === status ? 'on' : ''}" data-status="${status}" data-id="${item.id}" data-type="${type}" role="button" aria-pressed="${st === status}">${label}</span>`;
+  return `<span class="status-toggle ${extra}" role="group" aria-label="À voir ou déjà vu ?">${b('todo', 'À voir')}${b('seen', 'Déjà vu')}</span>`;
+}
+function chooseStatus(id, status, type) {
+  if (inList(id, type)) return setStatus(id, status, type);
+  const item = state.index.get(k(id, type));
+  if (!item) return;
+  add({ ...item, status }, type, { silent: true });
+  toast(`« ${item.title} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`);
+  offerPush();
 }
 
 // Classement rapide d'un titre de Ma liste : « À voir » / « Déjà vu »

@@ -19,6 +19,33 @@
     check('seuls les titres modifiés sont envoyés', SRV.bodies.at(-1)?.lists.tv.length === 1, SRV.bodies.at(-1)?.lists.tv.length);
     setStatus(76479, 'todo', 'tv');
 
+    // --- interrupteur sur une recommandation : ajout direct, sans « À classer »
+    const reco = { id: 1396, title: 'Breaking Bad', year: '2008', poster: null, vote: 8.9, votes: 1, genres: [18] };
+    state.index.set(k(reco.id, 'tv'), reco);
+    $1('main').insertAdjacentHTML('beforeend', `<div id="tReco">${statusSwitch(reco, 'tv')}</div>`);
+    $1('#tReco [data-status="seen"]').click();
+    check('recommandation ajoutée en « Déjà vu »', tv(1396)?.status === 'seen', JSON.stringify(tv(1396)));
+    $1('#tReco').remove();
+    add({ id: 1668, title: 'Friends', poster: null, genres: [35] }, 'tv', { silent: true });
+    check('ajout sans choix : « À voir », jamais « À classer »', tv(1668)?.status === 'todo');
+    remove(1396, 'tv'); remove(1668, 'tv'); state.undo = null;
+
+    // --- recherche : interrupteur dans la ligne, la recherche reste ouverte
+    state.results = [{ ...reco, type: 'tv' }];
+    el.results.hidden = false;
+    renderResults();
+    $1('#results [data-status="todo"]').click();
+    check('recherche : ajout « À voir »', tv(1396)?.status === 'todo' && $1('#results .st.on')?.textContent === 'À voir');
+    el.results.hidden = true;
+    remove(1396, 'tv'); state.undo = null;
+
+    // --- fiche : interrupteur
+    openSheet(tv(76479), 'tv');
+    $1('#sheetActions [data-sheet-status="seen"]').click();
+    check('interrupteur de la fiche', tv(76479).status === 'seen' && $1('#sheetActions .st.on')?.textContent === 'Déjà vu');
+    $1('#sheetActions [data-sheet-status="todo"]').click();
+    closeSheet();
+
     // --- retirer puis annuler
     remove(27205, 'movie');
     check('titre retiré', !state.lists.movie.length);

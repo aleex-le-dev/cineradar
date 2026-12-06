@@ -1730,3 +1730,13 @@ dialog.plats { width: min(92vw, 420px); margin: auto; }
   background: #000b; color: #fff; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   pointer-events: none;
 }
+
+/* ---------- Interrupteur « À voir | Déjà vu » hors des affiches ---------- */
+/* recherche : à droite de la ligne */
+.status-toggle.inline { position: static; transform: none; flex-shrink: 0; }
+.status-toggle.inline .st { height: 28px; padding: 0 11px; font-size: 12.5px; }
+/* fiche : en grand, toute la largeur */
+.status-toggle.big { position: static; transform: none; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; background: var(--surface-2); border-color: var(--line); }
+.status-toggle.big .st { height: 46px; font-size: 15.5px; color: var(--muted); }
+.status-toggle.big .st:hover { color: var(--text); }
+.status-toggle.big .st.on { background: var(--text); color: #0a0a0c; }

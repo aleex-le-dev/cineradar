@@ -42,12 +42,10 @@ function tile(item, mode, selected = false) {
     ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
       + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
       // classement rapide : interrupteur « À voir | Déjà vu » (mêmes mots et même ordre que les filtres)
-      + `<span class="status-toggle" role="group" aria-label="${waiting ? 'À classer : à voir ou déjà vu ?' : 'Classement'}">
-          <span class="st ${st === 'todo' ? 'on' : ''}" data-status="todo" data-id="${item.id}" role="button" aria-pressed="${st === 'todo'}">À voir</span>
-          <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" aria-pressed="${st === 'seen'}">Déjà vu</span>
-        </span>`
+      + statusSwitch(item, state.type)
       + (item.src === 'netflix' ? '<span class="src-nf" title="Importé de Netflix" aria-label="Importé de Netflix">N</span>' : '')
-    : `<span class="act" data-add="${item.id}" aria-label="Ajouter">${ICON.plus}</span>`;
+    // recommandations : même interrupteur, le titre est ajouté directement « À voir » ou « Déjà vu »
+    : statusSwitch(item, state.type);
   const hits = item.hits > 1 ? `<span class="hits" title="Recommandé par ${item.hits} titres de ta liste">×${item.hits}</span>` : '';
   // Ma liste : un toucher sélectionne le titre (ses équivalents à droite) ; recos : ouvre la fiche
   const click = mode === 'list' ? `data-pick="${item.id}"` : `data-open="${item.id}"`;
@@ -256,7 +254,6 @@ function renderResults() {
   }
   el.results.innerHTML = items.map((i) => {
     state.index.set(k(i.id, i.type), i);
-    const on = inList(i.id, i.type);
     return `
       <div class="res" data-open="${i.id}" data-type="${i.type}" role="button" tabindex="0">
         ${i.poster ? `<img class="thumb" src="${IMG}w92${i.poster}" srcset="${IMG}w92${i.poster} 1x, ${IMG}w154${i.poster} 2x" width="46" height="69" alt="" loading="lazy" decoding="async">` : '<div class="thumb"></div>'}
@@ -264,7 +261,7 @@ function renderResults() {
           <div class="t">${esc(i.title)}</div>
           <div class="s"><span class="kind">${i.type === 'tv' ? 'Série' : 'Film'}</span> ${i.year || '—'}${i.vote ? ` · <b>★ ${i.vote.toFixed(1)}</b>` : ''}</div>
         </div>
-        <button class="add ${on ? 'on' : ''}" data-add="${i.id}" data-type="${i.type}" aria-label="${on ? 'Dans ma liste' : 'Ajouter'}">${on ? ICON.check : ICON.plus}</button>
+        ${statusSwitch(i, i.type, 'inline')}
       </div>`;
   }).join('');
 }

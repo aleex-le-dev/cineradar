@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 53;                    // affichée dans le menu du compte
+const APP_VERSION = 54;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -209,9 +209,8 @@ const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupé
 // ---------- Liste ----------
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
-  // nouveau titre : « À classer » jusqu'à ce qu'on choisisse « À voir » ou « Déjà vu » sur son affiche
-  // (import Netflix : « Déjà vu » ; ajout depuis l'agenda « À venir » : « À voir »)
-  state.lists[type].push({ ...item, status: item.status || 'wait', u: stamp() });
+  // classé dès l'ajout (« À voir » ou « Déjà vu » choisi sur l'affiche) ; sans choix : « À voir »
+  state.lists[type].push({ ...item, status: item.status || 'todo', u: stamp() });
   delete state.removed[type][item.id];
   state.gone[type].delete(item.id);
   saveLists();
@@ -219,6 +218,22 @@ function add(item, type = state.type, { silent = false } = {}) {
   render();
   fetchReco(type, item.id);
   return true;
+}
+
+// Interrupteur « À voir | Déjà vu » (affiches, recherche, fiche) : ajoute le titre déjà classé,
+// ou change son classement s'il est dans la liste
+function statusSwitch(item, type, extra = '') {
+  const st = state.lists[type].find((i) => i.id === item.id)?.status;
+  const b = (status, label) => `<span class="st ${st === status ? 'on' : ''}" data-status="${status}" data-id="${item.id}" data-type="${type}" role="button" aria-pressed="${st === status}">${label}</span>`;
+  return `<span class="status-toggle ${extra}" role="group" aria-label="À voir ou déjà vu ?">${b('todo', 'À voir')}${b('seen', 'Déjà vu')}</span>`;
+}
+function chooseStatus(id, status, type) {
+  if (inList(id, type)) return setStatus(id, status, type);
+  const item = state.index.get(k(id, type));
+  if (!item) return;
+  add({ ...item, status }, type, { silent: true });
+  toast(`« ${item.title} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`);
+  offerPush();
 }
 
 // Classement rapide d'un titre de Ma liste : « À voir » / « Déjà vu »
@@ -512,12 +527,10 @@ function tile(item, mode, selected = false) {
     ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
       + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
       // classement rapide : interrupteur « À voir | Déjà vu » (mêmes mots et même ordre que les filtres)
-      + `<span class="status-toggle" role="group" aria-label="${waiting ? 'À classer : à voir ou déjà vu ?' : 'Classement'}">
-          <span class="st ${st === 'todo' ? 'on' : ''}" data-status="todo" data-id="${item.id}" role="button" aria-pressed="${st === 'todo'}">À voir</span>
-          <span class="st ${st === 'seen' ? 'on' : ''}" data-status="seen" data-id="${item.id}" role="button" aria-pressed="${st === 'seen'}">Déjà vu</span>
-        </span>`
+      + statusSwitch(item, state.type)
       + (item.src === 'netflix' ? '<span class="src-nf" title="Importé de Netflix" aria-label="Importé de Netflix">N</span>' : '')
-    : `<span class="act" data-add="${item.id}" aria-label="Ajouter">${ICON.plus}</span>`;
+    // recommandations : même interrupteur, le titre est ajouté directement « À voir » ou « Déjà vu »
+    : statusSwitch(item, state.type);
   const hits = item.hits > 1 ? `<span class="hits" title="Recommandé par ${item.hits} titres de ta liste">×${item.hits}</span>` : '';
   // Ma liste : un toucher sélectionne le titre (ses équivalents à droite) ; recos : ouvre la fiche
   const click = mode === 'list' ? `data-pick="${item.id}"` : `data-open="${item.id}"`;
@@ -726,7 +739,6 @@ function renderResults() {
   }
   el.results.innerHTML = items.map((i) => {
     state.index.set(k(i.id, i.type), i);
-    const on = inList(i.id, i.type);
     return `
       <div class="res" data-open="${i.id}" data-type="${i.type}" role="button" tabindex="0">
         ${i.poster ? `<img class="thumb" src="${IMG}w92${i.poster}" srcset="${IMG}w92${i.poster} 1x, ${IMG}w154${i.poster} 2x" width="46" height="69" alt="" loading="lazy" decoding="async">` : '<div class="thumb"></div>'}
@@ -734,7 +746,7 @@ function renderResults() {
           <div class="t">${esc(i.title)}</div>
           <div class="s"><span class="kind">${i.type === 'tv' ? 'Série' : 'Film'}</span> ${i.year || '—'}${i.vote ? ` · <b>★ ${i.vote.toFixed(1)}</b>` : ''}</div>
         </div>
-        <button class="add ${on ? 'on' : ''}" data-add="${i.id}" data-type="${i.type}" aria-label="${on ? 'Dans ma liste' : 'Ajouter'}">${on ? ICON.check : ICON.plus}</button>
+        ${statusSwitch(i, i.type, 'inline')}
       </div>`;
   }).join('');
 }
@@ -1078,8 +1090,9 @@ function progNext(it, d) {
 function sheetActions(item, type) {
   const cur = state.lists[type].find((i) => i.id === item.id);
   const st = cur?.status;
-  const b = (status, label) => `<button class="btn sa-btn ${status} ${st === status ? 'on' : ''}" data-sheet-status="${status}" data-id="${item.id}" data-type="${type}" aria-pressed="${st === status}">${st === status ? '✓ ' : ''}${label}</button>`;
-  return `<div class="sa-row">${b('todo', 'À voir')}${b('seen', 'Déjà vu')}</div>`
+  // même interrupteur que sur les affiches, en grand
+  const b = (status, label) => `<button class="st ${st === status ? 'on' : ''}" data-sheet-status="${status}" data-id="${item.id}" data-type="${type}" aria-pressed="${st === status}">${label}</button>`;
+  return `<div class="status-toggle big" role="group" aria-label="À voir ou déjà vu ?">${b('todo', 'À voir')}${b('seen', 'Déjà vu')}</div>`
     + (cur ? `<button class="text-btn sa-remove" data-toggle="${item.id}" data-type="${type}">Retirer de ma liste</button>` : '');
 }
 
@@ -1205,9 +1218,13 @@ document.querySelector('main').addEventListener('click', (e) => {
   const lfBtn = e.target.closest('[data-lf]');
   if (lfBtn) { state.listFilter[state.type] = lfBtn.dataset.lf; return render(); }
 
-  // Boutons sur les affiches : à voir / déjà vu
+  // Interrupteur sur les affiches et dans la recherche : à voir / déjà vu
   const stBtn = e.target.closest('[data-status]');
-  if (stBtn) return setStatus(+stBtn.dataset.id, stBtn.dataset.status);
+  if (stBtn) {
+    chooseStatus(+stBtn.dataset.id, stBtn.dataset.status, stBtn.dataset.type || state.type);
+    if (!el.results.hidden) renderResults(); // la recherche reste ouverte, le choix s'affiche
+    return;
+  }
 
   const rm = e.target.closest('[data-remove]');
   if (rm) return remove(+rm.dataset.remove);

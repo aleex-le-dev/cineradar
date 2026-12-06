@@ -36,9 +36,13 @@ document.querySelector('main').addEventListener('click', (e) => {
   const lfBtn = e.target.closest('[data-lf]');
   if (lfBtn) { state.listFilter[state.type] = lfBtn.dataset.lf; return render(); }
 
-  // Boutons sur les affiches : à voir / déjà vu
+  // Interrupteur sur les affiches et dans la recherche : à voir / déjà vu
   const stBtn = e.target.closest('[data-status]');
-  if (stBtn) return setStatus(+stBtn.dataset.id, stBtn.dataset.status);
+  if (stBtn) {
+    chooseStatus(+stBtn.dataset.id, stBtn.dataset.status, stBtn.dataset.type || state.type);
+    if (!el.results.hidden) renderResults(); // la recherche reste ouverte, le choix s'affiche
+    return;
+  }
 
   const rm = e.target.closest('[data-remove]');
   if (rm) return remove(+rm.dataset.remove);
