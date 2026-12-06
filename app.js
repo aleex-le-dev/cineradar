@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 59;                    // affichée dans le menu du compte
+const APP_VERSION = 60;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -583,7 +583,6 @@ function renderNow() {
   // Ma liste
   const fullList = [...state.lists[type]].sort(byRating);
   el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
-  $('#clearList').hidden = !fullList.length;
   el.myList.classList.add('as-grid'); // Ma liste : toujours en grille
 
   // Filtre de Ma liste : Tout / À voir / Déjà vu
@@ -2339,11 +2338,12 @@ function askConfirm({ title, text, ok }) {
 // clic en dehors de la fenêtre = annuler
 $('#confirmDialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close('cancel'); });
 
-// ---------- Vider la liste ----------
-$('#clearList').addEventListener('click', async () => {
-  const type = state.type;
+// ---------- Vider la liste (menu du compte) ----------
+document.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', async () => {
+  el.userMenu.hidden = true;
+  const type = b.dataset.clear;
   const n = state.lists[type].length;
-  if (!n) return;
+  if (!n) return toast(type === 'movie' ? 'Ta liste de films est déjà vide' : 'Ta liste de séries est déjà vide');
   const what = type === 'movie' ? `${n} film${n > 1 ? 's' : ''}` : `${n} série${n > 1 ? 's' : ''}`;
   const ok = await askConfirm({
     title: type === 'movie' ? 'Vider ta liste de films ?' : 'Vider ta liste de séries ?',
@@ -2357,10 +2357,15 @@ $('#clearList').addEventListener('click', async () => {
   state.lists[type] = [];
   saveLists();
   saveReco();
+  // on affiche la liste vidée : le bouton « Annuler » y apparaît pendant 5 s
+  state.view = 'list';
+  state.section = 'list';
+  setType(type);
   render();
+  window.scrollTo({ top: 0 });
   offerUndo(type, removed);
   toast('Liste vidée');
-});
+}));
 
 // ---------- Compte : connexion Google + liste sur le serveur (api.php) ----------
 let googleClientId = '';

@@ -94,7 +94,6 @@ function renderNow() {
   // Ma liste
   const fullList = [...state.lists[type]].sort(byRating);
   el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
-  $('#clearList').hidden = !fullList.length;
   el.myList.classList.add('as-grid'); // Ma liste : toujours en grille
 
   // Filtre de Ma liste : Tout / À voir / Déjà vu

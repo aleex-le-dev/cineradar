@@ -244,11 +244,12 @@ function askConfirm({ title, text, ok }) {
 // clic en dehors de la fenêtre = annuler
 $('#confirmDialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close('cancel'); });
 
-// ---------- Vider la liste ----------
-$('#clearList').addEventListener('click', async () => {
-  const type = state.type;
+// ---------- Vider la liste (menu du compte) ----------
+document.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', async () => {
+  el.userMenu.hidden = true;
+  const type = b.dataset.clear;
   const n = state.lists[type].length;
-  if (!n) return;
+  if (!n) return toast(type === 'movie' ? 'Ta liste de films est déjà vide' : 'Ta liste de séries est déjà vide');
   const what = type === 'movie' ? `${n} film${n > 1 ? 's' : ''}` : `${n} série${n > 1 ? 's' : ''}`;
   const ok = await askConfirm({
     title: type === 'movie' ? 'Vider ta liste de films ?' : 'Vider ta liste de séries ?',
@@ -262,8 +263,13 @@ $('#clearList').addEventListener('click', async () => {
   state.lists[type] = [];
   saveLists();
   saveReco();
+  // on affiche la liste vidée : le bouton « Annuler » y apparaît pendant 5 s
+  state.view = 'list';
+  state.section = 'list';
+  setType(type);
   render();
+  window.scrollTo({ top: 0 });
   offerUndo(type, removed);
   toast('Liste vidée');
-});
+}));
 
