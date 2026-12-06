@@ -90,13 +90,6 @@ function selectItem(id) {
 
 $('#recoReset').addEventListener('click', () => selectItem(null));
 
-// « Tout voir » / « Réduire »
-$('#gridToggle').addEventListener('click', () => {
-  state.listGrid = !state.listGrid;
-  store.set('listGrid', state.listGrid);
-  render();
-  if (!state.listGrid) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, el.home.offsetTop - 84), behavior: 'smooth' }));
-});
 
 // Mobile : fine ligne de progression sous la rangée (où on en est, et quand on arrive au bout)
 function updateListProgress() {

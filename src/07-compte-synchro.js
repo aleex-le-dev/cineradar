@@ -485,7 +485,7 @@ function saveNav() {
     sessionStorage.setItem(NAV_KEY, JSON.stringify({
       view: state.view, type: state.type, section: state.section, selected: state.selected,
       listFilter: state.listFilter, genre: state.genre, agendaFilter: state.agendaFilter,
-      recoLimit: state.recoLimit, listGrid: state.listGrid, q: el.q.value, y: Math.round(scrollY),
+      recoLimit: state.recoLimit, q: el.q.value, y: Math.round(scrollY),
       sheet: el.sheet.classList.contains('open') && el.sheet.dataset.id
         ? { type: el.sheet.dataset.type || state.type, item: state.index.get(k(+el.sheet.dataset.id, el.sheet.dataset.type || state.type)) || null }
         : null,
@@ -503,7 +503,7 @@ if (new URLSearchParams(location.search).get('view') === 'agenda') {
 let savedNav = null;
 try { savedNav = JSON.parse(sessionStorage.getItem(NAV_KEY)); } catch { /* rien */ }
 if (savedNav) {
-  for (const key of ['view', 'type', 'section', 'selected', 'listFilter', 'genre', 'agendaFilter', 'recoLimit', 'listGrid']) {
+  for (const key of ['view', 'type', 'section', 'selected', 'listFilter', 'genre', 'agendaFilter', 'recoLimit']) {
     if (savedNav[key] !== undefined && savedNav[key] !== null) state[key] = savedNav[key];
   }
 }

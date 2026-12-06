@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 57;                    // affichée dans le menu du compte
+const APP_VERSION = 58;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -53,7 +53,6 @@ const state = {
   index: new Map(),               // "movie:123" -> item (pour retrouver un item au clic)
   view: 'list',                   // 'list' (onglets Films / Séries) ou 'agenda'
   agendaFilter: 'all',            // all / season / episode / movie
-  listGrid: store.get('listGrid', false), // Ma liste en grille (« Tout voir ») plutôt qu'en rangée
   undo: null,                     // suppressions annulables une par une : { type, steps: [[items]…] }
   removed: { movie: {}, tv: {} }, // titres retirés pas encore envoyés au serveur : id -> date (ms)
   gone: { movie: new Set(), tv: new Set() }, // titres retirés volontairement (l'import Netflix ne les remet pas)
