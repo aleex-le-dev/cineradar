@@ -269,6 +269,20 @@
     $1('#tHov').remove();
     check('survol : la carte disparaît', hc.hidden);
 
+    // --- import Netflix : plus dans l'en-tête ; dans Paramètres et dans Ma liste vide
+    check('pas de bouton d’import dans l’en-tête', !$1('.top #importBtn'));
+    $1('#settingsBtn').click();
+    $1('#importBtn').click();
+    check('Paramètres → import Netflix', el.imp.open && !$1('#settingsDialog').open);
+    el.imp.close();
+    const keep = state.lists.movie; state.lists.movie = [];
+    setType('movie'); setSection('list'); renderNow();
+    check('Ma liste vide : bouton d’import', !!$1('#myList [data-import]'));
+    $1('#myList [data-import]').click();
+    check('le bouton ouvre l’import', el.imp.open);
+    el.imp.close();
+    state.lists.movie = keep; renderNow();
+
     check('aucune erreur JavaScript', !window.__errors?.length, (window.__errors || []).join(' | '));
   }
 

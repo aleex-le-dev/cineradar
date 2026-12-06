@@ -196,7 +196,8 @@ el.imp.addEventListener('click', (e) => {
   if (e.target.closest('[data-imp-close]')) el.imp.close();
 });
 
-$('#importBtn').addEventListener('click', openImport);
+// Paramètres → « Importer mon historique Netflix » (aussi proposé quand Ma liste est vide)
+$('#importBtn').addEventListener('click', () => { $('#settingsDialog').close(); openImport(); });
 
 // ---------- Clé API ----------
 function askKey(error = '') {

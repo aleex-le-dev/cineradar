@@ -1962,3 +1962,4 @@ body > main { flex: 1 0 auto; display: flex; flex-direction: column; }
 body > main > * { flex-shrink: 0; }
 .site-foot { margin-top: auto; width: 100%; text-align: center; padding-top: 24px; }
 .site-foot .legal-links { justify-content: center; }
+.empty-import { width: auto; margin: 16px auto 0; padding: 0 20px; height: 44px; font-size: 14px; }

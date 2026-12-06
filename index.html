@@ -50,16 +50,12 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=76">
+  <link rel="stylesheet" href="style.css?v=77">
 </head>
 <body class="locked">
   <header class="top wrap">
     <a class="brand" href="./" id="homeLink" aria-label="CinéRadar, retour aux films">Ciné<span>radar</span></a>
     <div class="actions">
-      <button id="importBtn" class="pill-btn" aria-label="Importer depuis Netflix">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
-        <span class="label">Importer Netflix</span>
-      </button>
       <button id="userBtn" class="avatar" aria-label="Mon compte" hidden></button>
       <div id="userMenu" class="user-menu" hidden>
         <div class="who"></div>
@@ -381,6 +377,7 @@
 
     <h4 class="set-h">Mes données</h4>
     <div class="set-card">
+      <button id="importBtn" class="set-row set-link">Importer mon historique Netflix (CSV)<span aria-hidden="true">›</span></button>
       <button id="csvBtn" class="set-row set-link">Exporter ma liste (tableur)<span aria-hidden="true">›</span></button>
       <button id="exportBtn" class="set-row set-link">Télécharger toutes mes données<span aria-hidden="true">›</span></button>
       <a href="confidentialite.html" class="set-row set-link">Confidentialité<span aria-hidden="true">›</span></a>
@@ -410,6 +407,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=76"></script>
+  <script src="app.js?v=77"></script>
 </body>
 </html>

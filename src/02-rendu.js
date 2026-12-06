@@ -147,7 +147,7 @@ function renderPage() {
       + (list.length > state.listLimit ? '<div class="more-sentinel" data-list-more aria-hidden="true"></div>' : '')
     : fullList.length
       ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
-      : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
+      : `<div class="empty">${LABEL[type].empty}<button class="btn ghost empty-import" data-import><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Importer mon historique Netflix</button></div>`);
   requestAnimationFrame(updateListProgress);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
