@@ -43,7 +43,7 @@ function tile(item, mode, selected = false) {
       + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
       // classement rapide : interrupteur « À voir | Déjà vu » (mêmes mots et même ordre que les filtres)
       + statusSwitch(item, state.type)
-      + (item.src === 'netflix' ? '<span class="src-nf" title="Importé de Netflix" aria-label="Importé de Netflix">N</span>' : '')
+      // (plus de badge « N » pour les titres importés de Netflix : on le prenait pour « disponible sur Netflix »)
     // recommandations : même interrupteur, le titre est ajouté directement « À voir » ou « Déjà vu »
     : statusSwitch(item, state.type);
   const hits = item.hits > 1 ? `<span class="hits" title="Recommandé par ${item.hits} titres de ta liste">×${item.hits}</span>` : '';
@@ -83,15 +83,15 @@ function syncFoot() {
 }
 function renderPage() {
   const { type } = state;
-  if (!$('#friends').hidden) renderFriends(); // page « Mes amis » ouverte : ses interrupteurs suivent
   const agendaOn = state.view === 'agenda';
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active',
-    agendaOn ? b.dataset.view === 'agenda' : b.dataset.type === type));
+    state.view === 'list' ? b.dataset.type === type : b.dataset.view === state.view));
   el.q.placeholder = LABEL[type].search;
   applyView();
   if (!deck.el.hidden) deckSync();
   syncHomeLayer();
   if (agendaOn) return renderAgenda();
+  if (state.view === 'friends') return renderFriends();
 
   // Deux pages : « Pour toi » (recommandations, accueil) et « Ma liste »
   const onList = state.section === 'list';
@@ -302,8 +302,9 @@ function showSearch(on) {
 // Affiche la vue active (Ma liste ou Agenda), masquée pendant une recherche
 function applyView() {
   const searching = !el.results.hidden;
-  el.home.hidden = searching || state.view === 'agenda';
+  el.home.hidden = searching || state.view !== 'list';
   el.agenda.hidden = searching || state.view !== 'agenda';
+  $('#friends').hidden = searching || state.view !== 'friends';
 }
 
 function closeSearch() {

@@ -198,7 +198,6 @@ async function showLogin(error = '', withGoogle = true) {
   render();
   closeSheet();
   if (el.imp.open) el.imp.close();
-  $('#friends').hidden = true;
   if (settingsDlg?.open) settingsDlg.close();
   el.auth.hidden = false;
   document.body.classList.add('locked');

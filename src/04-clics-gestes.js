@@ -41,7 +41,6 @@ document.querySelector('main').addEventListener('click', (e) => {
   if (stBtn) {
     chooseStatus(+stBtn.dataset.id, stBtn.dataset.status, stBtn.dataset.type || state.type);
     if (!el.results.hidden) renderResults(); // la recherche reste ouverte, le choix s'affiche
-    if (!fr.el.hidden) renderFriends();
     return;
   }
 
@@ -129,8 +128,13 @@ window.addEventListener('resize', () => requestAnimationFrame(updateListProgress
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const view = b.dataset.view || 'list';
-  const same = view === 'agenda' ? state.view === 'agenda' : state.view === 'list' && state.type === b.dataset.type;
-  if (same && el.results.hidden) return window.scrollTo({ top: 0, behavior: 'smooth' });
+  const same = view === 'list' ? state.view === 'list' && state.type === b.dataset.type : state.view === view;
+  if (same && el.results.hidden) {
+    if (view === 'friends' && fr.open) return friendsBack(); // Amis → retour à la liste des amis
+    return window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  if (state.view === 'friends' && fr.open) { dropLayer('friend'); fr.open = null; }
+  if (view === 'friends') loadFriends(); // nombres de titres aimés à jour
   state.view = view;
   if (view === 'list') {
     state.type = b.dataset.type;
@@ -396,11 +400,11 @@ document.addEventListener('keydown', (e) => {
 $('#classifyBanner').addEventListener('click', () => openDeck());
 
 // ---------- Glisser pour changer d'onglet : Films ⇄ Séries ⇄ Agenda ----------
-const VIEWS = ['movie', 'tv', 'agenda'];
-const currentView = () => state.view === 'agenda' ? 'agenda' : state.type;
+const VIEWS = ['movie', 'tv', 'friends', 'agenda'];
+const currentView = () => state.view === 'list' ? state.type : state.view;
 
 function goView(v, dir = 0) {
-  const btn = document.querySelector(v === 'agenda' ? '.tab[data-view="agenda"]' : `.tab[data-type="${v}"]`);
+  const btn = document.querySelector(v === 'movie' || v === 'tv' ? `.tab[data-type="${v}"]` : `.tab[data-view="${v}"]`);
   if (!btn) return;
   btn.click();
   if (dir && !reduceMotion()) {
@@ -512,8 +516,7 @@ function closeLayer(name) {
   else if (name === 'search') { closeSearch(); el.q.blur(); }
   else if (name === 'home') goHome();
   else if (name === 'deck') pushLayer('deck'); // classement obligatoire : on reste dessus
-  else if (name === 'friend') { fr.open = null; fr.error = ''; renderFriends(); }
-  else if (name === 'friends') hideFriends();
+  else if (name === 'friend') { fr.open = null; fr.error = ''; render(); }
 }
 addEventListener('popstate', (e) => {
   const d = e.state?.crDepth ?? 0;

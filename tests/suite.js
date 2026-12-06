@@ -216,7 +216,11 @@
     check('pseudo dans le menu et les paramètres', $1('#userMenu .who').textContent.includes('@Testeur') && $1('#setPseudo').textContent === 'Testeur' && $1('#pseudoBtn').textContent === 'Modifier');
     openFriends();
     await wait(300);
-    check('page Mes amis ouverte, vide', !$1('#friends').hidden && $1('#frBody').textContent.includes('Ajoute un ami'));
+    $1('.tab[data-view="friends"]').click();
+    await wait(300);
+    renderNow(); // (Chrome sans fenêtre ne redessine presque jamais : rendu forcé)
+    check('onglet Amis (avant Agenda) ouvert, vide', !$1('#friends').hidden && el.home.hidden && $1('.tab[data-view="friends"]').classList.contains('active')
+      && $1('.tab[data-view="friends"]').nextElementSibling?.dataset.view === 'agenda' && $1('#frBody').textContent.includes('Ajoute un ami'));
     $1('#frInput').value = 'personne';
     $1('#frAdd').requestSubmit();
     await wait(300);
@@ -227,21 +231,31 @@
     check('ami ajouté', SRV.friends[0] === 'Pandou' && $1('[data-friend="Pandou"]'));
     $1('[data-friend="Pandou"]').click();
     await wait(400);
+    renderNow();
     check("films aimés de l'ami, en commun signalé", $1('#frTitle').textContent === 'Pandou' && $1('#frBody .tile .name')?.textContent === 'Inception' && $1('#frBody .fr-both'));
     $1('[data-fr-type="tv"]').click();
     $1('#frBody [data-status="todo"]').click();
     await wait(100);
     check("série de l'ami ajoutée à ma liste « À voir »", tv(1396)?.status === 'todo' && $1('#frBody .st.on')?.textContent === 'À voir');
+    $1('[data-fr-unseen="1"]').click();
+    check('filtre « Pas encore vus » : rien à voir (déjà dans ma liste « À voir » compte comme pas vu)', $1('#frBody .tile .name')?.textContent === 'Breaking Bad');
+    setStatus(1396, 'seen', 'tv');
+    await wait(100);
+    renderNow();
+    check('« Pas encore vus » : un titre vu disparaît', !$1('#frBody .tile') && $1('#frBody').textContent.includes('déjà vu tout'));
+    $1('[data-fr-unseen="0"]').click();
     remove(1396, 'tv'); state.undo = null;
     history.back();
     await wait(400);
+    renderNow();
     check('retour : liste des amis', !$1('#friends').hidden && $1('[data-friend="Pandou"]'));
     $1('[data-fr-del="Pandou"]').click();
     await wait(200);
     check('ami retiré', !SRV.friends.length && !$1('.fr-row'));
-    $1('[data-fr-back]').click();
-    await wait(400);
-    check('page Mes amis fermée', $1('#friends').hidden);
+    $1('.tab[data-type="movie"]').click();
+    await wait(300);
+    renderNow();
+    check('onglet Films : page Amis masquée', $1('#friends').hidden && !el.home.hidden);
 
     check('aucune erreur JavaScript', !window.__errors?.length, (window.__errors || []).join(' | '));
   }

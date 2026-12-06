@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 72;                    // affichée dans le menu du compte
+const APP_VERSION = 73;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -535,7 +535,7 @@ function tile(item, mode, selected = false) {
       + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
       // classement rapide : interrupteur « À voir | Déjà vu » (mêmes mots et même ordre que les filtres)
       + statusSwitch(item, state.type)
-      + (item.src === 'netflix' ? '<span class="src-nf" title="Importé de Netflix" aria-label="Importé de Netflix">N</span>' : '')
+      // (plus de badge « N » pour les titres importés de Netflix : on le prenait pour « disponible sur Netflix »)
     // recommandations : même interrupteur, le titre est ajouté directement « À voir » ou « Déjà vu »
     : statusSwitch(item, state.type);
   const hits = item.hits > 1 ? `<span class="hits" title="Recommandé par ${item.hits} titres de ta liste">×${item.hits}</span>` : '';
@@ -575,15 +575,15 @@ function syncFoot() {
 }
 function renderPage() {
   const { type } = state;
-  if (!$('#friends').hidden) renderFriends(); // page « Mes amis » ouverte : ses interrupteurs suivent
   const agendaOn = state.view === 'agenda';
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active',
-    agendaOn ? b.dataset.view === 'agenda' : b.dataset.type === type));
+    state.view === 'list' ? b.dataset.type === type : b.dataset.view === state.view));
   el.q.placeholder = LABEL[type].search;
   applyView();
   if (!deck.el.hidden) deckSync();
   syncHomeLayer();
   if (agendaOn) return renderAgenda();
+  if (state.view === 'friends') return renderFriends();
 
   // Deux pages : « Pour toi » (recommandations, accueil) et « Ma liste »
   const onList = state.section === 'list';
@@ -794,8 +794,9 @@ function showSearch(on) {
 // Affiche la vue active (Ma liste ou Agenda), masquée pendant une recherche
 function applyView() {
   const searching = !el.results.hidden;
-  el.home.hidden = searching || state.view === 'agenda';
+  el.home.hidden = searching || state.view !== 'list';
   el.agenda.hidden = searching || state.view !== 'agenda';
+  $('#friends').hidden = searching || state.view !== 'friends';
 }
 
 function closeSearch() {
@@ -1237,7 +1238,6 @@ document.querySelector('main').addEventListener('click', (e) => {
   if (stBtn) {
     chooseStatus(+stBtn.dataset.id, stBtn.dataset.status, stBtn.dataset.type || state.type);
     if (!el.results.hidden) renderResults(); // la recherche reste ouverte, le choix s'affiche
-    if (!fr.el.hidden) renderFriends();
     return;
   }
 
@@ -1325,8 +1325,13 @@ window.addEventListener('resize', () => requestAnimationFrame(updateListProgress
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const view = b.dataset.view || 'list';
-  const same = view === 'agenda' ? state.view === 'agenda' : state.view === 'list' && state.type === b.dataset.type;
-  if (same && el.results.hidden) return window.scrollTo({ top: 0, behavior: 'smooth' });
+  const same = view === 'list' ? state.view === 'list' && state.type === b.dataset.type : state.view === view;
+  if (same && el.results.hidden) {
+    if (view === 'friends' && fr.open) return friendsBack(); // Amis → retour à la liste des amis
+    return window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  if (state.view === 'friends' && fr.open) { dropLayer('friend'); fr.open = null; }
+  if (view === 'friends') loadFriends(); // nombres de titres aimés à jour
   state.view = view;
   if (view === 'list') {
     state.type = b.dataset.type;
@@ -1592,11 +1597,11 @@ document.addEventListener('keydown', (e) => {
 $('#classifyBanner').addEventListener('click', () => openDeck());
 
 // ---------- Glisser pour changer d'onglet : Films ⇄ Séries ⇄ Agenda ----------
-const VIEWS = ['movie', 'tv', 'agenda'];
-const currentView = () => state.view === 'agenda' ? 'agenda' : state.type;
+const VIEWS = ['movie', 'tv', 'friends', 'agenda'];
+const currentView = () => state.view === 'list' ? state.type : state.view;
 
 function goView(v, dir = 0) {
-  const btn = document.querySelector(v === 'agenda' ? '.tab[data-view="agenda"]' : `.tab[data-type="${v}"]`);
+  const btn = document.querySelector(v === 'movie' || v === 'tv' ? `.tab[data-type="${v}"]` : `.tab[data-view="${v}"]`);
   if (!btn) return;
   btn.click();
   if (dir && !reduceMotion()) {
@@ -1708,8 +1713,7 @@ function closeLayer(name) {
   else if (name === 'search') { closeSearch(); el.q.blur(); }
   else if (name === 'home') goHome();
   else if (name === 'deck') pushLayer('deck'); // classement obligatoire : on reste dessus
-  else if (name === 'friend') { fr.open = null; fr.error = ''; renderFriends(); }
-  else if (name === 'friends') hideFriends();
+  else if (name === 'friend') { fr.open = null; fr.error = ''; render(); }
 }
 addEventListener('popstate', (e) => {
   const d = e.state?.crDepth ?? 0;
@@ -2638,7 +2642,6 @@ async function showLogin(error = '', withGoogle = true) {
   render();
   closeSheet();
   if (el.imp.open) el.imp.close();
-  $('#friends').hidden = true;
   if (settingsDlg?.open) settingsDlg.close();
   el.auth.hidden = false;
   document.body.classList.add('locked');
@@ -3291,6 +3294,8 @@ const fr = {
   list: null,          // [{ pseudo, movie, tv }] (null = pas encore chargée)
   open: null,          // pseudo de l'ami affiché (null = liste des amis)
   type: 'movie',
+  unseen: false,       // seulement les titres que je n'ai pas encore vus
+  loading: false,
   data: new Map(),     // pseudo -> { movie: [...], tv: [...] }
   error: '',
 };
@@ -3346,31 +3351,22 @@ $('#pseudoForm').addEventListener('submit', async (e) => {
 });
 $('#pseudoBtn').addEventListener('click', () => openPseudo());
 
-// ----- Page « Mes amis » -----
-$('#friendsBtn').addEventListener('click', openFriends);
+// ----- Onglet « Amis » (barre du bas, avant Agenda) -----
 function openFriends() {
   el.userMenu.hidden = true;
   closeSheet();
-  fr.open = null;
-  fr.error = '';
-  fr.el.hidden = false;
-  document.body.classList.add('friends-open');
-  pushLayer('friends');
-  renderFriends();
-  loadFriends();
-}
-function hideFriends() {
-  fr.el.hidden = true;
-  fr.open = null;
-  document.body.classList.remove('friends-open');
+  if (state.view !== 'friends') goView('friends');
 }
 async function loadFriends() {
+  if (fr.loading) return;
+  fr.loading = true;
   try {
     const r = await api('friends');
     fr.list = r.friends || [];
     fr.error = '';
   } catch (e) { if (!fr.list) fr.error = e.status === 0 ? 'Hors ligne : impossible de charger tes amis.' : e.message; }
-  renderFriends();
+  fr.loading = false;
+  if (state.view === 'friends') render();
 }
 async function openFriend(pseudo) {
   fr.open = pseudo;
@@ -3383,19 +3379,19 @@ async function openFriend(pseudo) {
   try {
     fr.data.set(pseudo, await api('friend&p=' + encodeURIComponent(pseudo)));
   } catch (e) { fr.error = e.message; }
-  if (fr.open === pseudo) renderFriends();
+  if (fr.open === pseudo) render();
 }
 // bouton « Retour » : comme le geste retour (ami → liste → fermé)
 function friendsBack() {
   if (fr.open) { dropLayer('friend'); fr.open = null; fr.error = ''; renderFriends(); }
-  else { dropLayer('friends'); hideFriends(); }
 }
 
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 function renderFriends() {
-  if (fr.el.hidden) return;
+  if (fr.list === null && !fr.error) loadFriends(); // première ouverture (ou retour après actualisation)
+  $('#frListHead').hidden = !!fr.open;
+  $('#frTop').hidden = !fr.open;
   if (fr.open) return renderFriend();
-  fr.title.textContent = 'Mes amis';
   const me = state.user?.pseudo;
   const rows = (fr.list || []).map((f) => `
     <div class="fr-row">
@@ -3427,8 +3423,11 @@ function renderFriend() {
   const d = fr.data.get(p);
   fr.title.textContent = p;
   if (!d) return setHTML(fr.body, fr.error ? `<p class="error">${esc(fr.error)}</p>` : '<p class="muted fr-empty">Chargement…</p>');
-  const items = [...(d[fr.type] || [])].sort((a, b) => (b.vote || 0) - (a.vote || 0));
-  const both = items.filter((i) => likeOf(state.lists[fr.type].find((x) => x.id === i.id) || {}) === 1).length;
+  const all = [...(d[fr.type] || [])].sort((a, b) => (b.vote || 0) - (a.vote || 0));
+  const mineOf = (i) => state.lists[fr.type].find((x) => x.id === i.id);
+  const both = all.filter((i) => likeOf(mineOf(i) || {}) === 1).length;
+  const notSeen = all.filter((i) => mineOf(i)?.status !== 'seen');
+  const items = fr.unseen ? notSeen : all;
   const tiles = items.map((item) => {
     state.index.set(k(item.id, fr.type), item);
     const mine = state.lists[fr.type].find((x) => x.id === item.id);
@@ -3446,9 +3445,14 @@ function renderFriend() {
   const seg = (t, label) => `<button type="button" class="${fr.type === t ? 'on' : ''}" data-fr-type="${t}">${label} <span>${(d[t] || []).length || ''}</span></button>`;
   setHTML(fr.body, `
     <div class="seg fr-seg" role="tablist">${seg('movie', 'Films')}${seg('tv', 'Séries')}</div>
-    <p class="muted fr-sub">${items.length
-      ? `${fr.type === 'movie' ? 'Films' : 'Séries'} que ${esc(p)} a aimé${fr.type === 'movie' ? 's' : 'es'}${both ? ` · ${both} en commun avec toi` : ''}`
+    <p class="muted fr-sub">${all.length
+      ? `${fr.type === 'movie' ? 'Films' : 'Séries'} que ${esc(p)} a aimé${fr.type === 'movie' ? 's' : 'es'}${both ? ` · ${both} en commun avec toi` : ''}. Pas encore vu ? Ajoute-le en un toucher avec « À voir ».`
       : `${esc(p)} n'a pas encore aimé de ${fr.type === 'movie' ? 'film' : 'série'}.`}</p>
+    ${all.length ? `<div class="chips fr-chips">
+      <button class="chip ${fr.unseen ? '' : 'on'}" data-fr-unseen="0">Tous <span>${all.length}</span></button>
+      <button class="chip ${fr.unseen ? 'on' : ''}" data-fr-unseen="1">Pas encore vus <span>${notSeen.length}</span></button>
+    </div>` : ''}
+    ${fr.unseen && !notSeen.length && all.length ? `<p class="muted fr-empty">Tu as déjà vu tout ce que ${esc(p)} a aimé ici.</p>` : ''}
     <div class="grid">${tiles}</div>`);
 }
 
@@ -3457,6 +3461,8 @@ fr.el.addEventListener('click', (e) => {
   if (e.target.closest('[data-fr-pseudo]')) return openPseudo();
   const t = e.target.closest('[data-fr-type]');
   if (t) { fr.type = t.dataset.frType; return renderFriends(); }
+  const u = e.target.closest('[data-fr-unseen]');
+  if (u) { fr.unseen = u.dataset.frUnseen === '1'; return renderFriends(); }
   const o = e.target.closest('[data-friend]');
   if (o) return openFriend(o.dataset.friend);
   const del = e.target.closest('[data-fr-del]');

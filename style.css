@@ -1785,17 +1785,8 @@ dialog.plats { width: min(92vw, 420px); margin: auto; }
 @media (max-width: 420px) { .deck-head { padding-left: 84px; } }
 
 /* ---------- Mes amis ---------- */
-.friends {
-  position: fixed;
-  inset: 0;
-  z-index: 47;                     /* au-dessus des onglets, sous le menu du compte (48) et la fiche (50) */
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: var(--bg);
-  padding: max(14px, env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
-}
-body.friends-open { overflow: hidden; }
-.friends > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
+.fr-top[hidden] { display: none; }
+.fr-list-head { margin-bottom: 14px; }
 .fr-top { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
 .fr-top h2 { font-size: 22px; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-back {
