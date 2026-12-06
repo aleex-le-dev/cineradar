@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=62">
+  <link rel="stylesheet" href="style.css?v=63">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -306,7 +306,7 @@
       <button class="deck-btn todo" data-deck="todo"><span aria-hidden="true">←</span> 👎 Pas aimé</button>
       <button class="deck-btn seen" data-deck="seen">👍 J'ai aimé <span aria-hidden="true">→</span></button>
     </div>
-    <button class="text-btn deck-later" data-deck-later>Plus tard</button>
+    <button class="text-btn deck-later" data-deck="notseen">Finalement, je ne l'ai pas vu</button>
   </div>
 
   <!-- Proposition d'installer l'application (écran d'accueil / bureau) -->
@@ -347,6 +347,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=62"></script>
+  <script src="app.js?v=63"></script>
 </body>
 </html>

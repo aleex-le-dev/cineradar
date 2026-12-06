@@ -133,16 +133,14 @@
     check('rien d’aimé : aucune recommandation', !computeReco().length && /aimés/.test($1('#reco')?.textContent || el.reco.textContent));
     setType('tv');
     check('tout classé : retour à l’accueil', deck.el.hidden && state.section === 'reco');
-    // « Plus tard » : l'écran ne revient pas tout seul
+    // « Finalement, je ne l'ai pas vu » : le titre repart dans « À voir »
     state.lists.tv.find((i) => i.id === 1399).like = 0;
     await wait(400);
     openDeck('tv');
-    $1('[data-deck-later]').click();
-    check('« Plus tard » ferme l’écran', deck.el.hidden);
-    autoClassify();
-    check('… et il ne revient pas avant la prochaine ouverture', deck.el.hidden);
-    deck.later = false;
-    state.lists.tv.find((i) => i.id === 1399).like = 1;
+    $1('[data-deck="notseen"]').click();
+    await wait(600);
+    check('« pas vu » : le titre passe en « À voir »', tv(1399).status === 'todo' && deck.el.hidden);
+    tv(1399).status = 'seen'; tv(1399).like = 1;
     await wait(400);
     check('plus de filtre « À classer »', !$1('[data-lf="wait"]'));
 
