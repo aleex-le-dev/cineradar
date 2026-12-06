@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=70">
+  <link rel="stylesheet" href="style.css?v=71">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -63,22 +63,13 @@
       <button id="userBtn" class="avatar" aria-label="Mon compte" hidden></button>
       <div id="userMenu" class="user-menu" hidden>
         <div class="who"></div>
-        <p id="syncInfo" class="sync-info"></p>
-        <button id="syncBtn" class="text-btn sync-btn">Synchroniser maintenant</button>
-        <p id="cronInfo" class="sync-info cron-info" hidden></p>
-        <button id="logoutBtn" class="btn ghost">Se déconnecter</button>
-        <div class="menu-links">
-          <button id="friendsBtn" class="text-btn">Mes amis</button>
-          <button id="pseudoBtn" class="text-btn">Choisir mon pseudo</button>
-          <button id="platsBtn" class="text-btn">Mes plateformes</button>
-          <button id="csvBtn" class="text-btn">Exporter ma liste (tableur)</button>
-          <button id="installMenu" class="text-btn" hidden>Installer l'application</button>
-          <button id="exportBtn" class="text-btn">Télécharger mes données</button>
-          <button class="text-btn danger" data-clear="movie">Vider ma liste de films</button>
-          <button class="text-btn danger" data-clear="tv">Vider ma liste de séries</button>
-          <button id="deleteBtn" class="text-btn danger">Supprimer mon compte</button>
-          <a href="confidentialite.html">Confidentialité</a>
-        </div>
+        <nav class="menu-main">
+          <button id="friendsBtn" class="menu-item"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/></svg>Mes amis</button>
+          <button id="platsBtn" class="menu-item"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Mes plateformes</button>
+          <button id="settingsBtn" class="menu-item"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Paramètres</button>
+          <button id="installMenu" class="menu-item" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Installer l'application</button>
+        </nav>
+        <button id="logoutBtn" class="menu-item menu-logout"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/></svg>Se déconnecter</button>
       </div>
     </div>
   </header>
@@ -205,13 +196,16 @@
       <div id="frBody" class="fr-body"></div>
     </section>
 
-    <p class="love">Fait par amour pour Pandou <span aria-label="cœur">❤️</span></p>
-    <p class="credit">Données fournies par TMDB. Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB. Plateformes de streaming : JustWatch.</p>
-    <nav class="legal-links" aria-label="Informations légales">
-      <a href="mentions-legales.html">Mentions légales</a>
-      <a href="confidentialite.html">Confidentialité</a>
-      <a href="conditions.html">Conditions</a>
-    </nav>
+    <!-- Bas du site : affiché seulement quand tout est chargé (sinon il serait au milieu des affiches) -->
+    <footer class="site-foot">
+      <p class="love">Fait par amour pour Pandou <span aria-label="cœur">❤️</span></p>
+      <p class="credit">Données fournies par TMDB. Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB. Plateformes de streaming : JustWatch.</p>
+      <nav class="legal-links" aria-label="Informations légales">
+        <a href="mentions-legales.html">Mentions légales</a>
+        <a href="confidentialite.html">Confidentialité</a>
+        <a href="conditions.html">Conditions</a>
+      </nav>
+    </footer>
   </main>
 
   <nav class="tabs" aria-label="Catégorie">
@@ -359,6 +353,38 @@
     </form>
   </dialog>
 
+  <!-- Paramètres : tout ce qui n'est pas utile au quotidien -->
+  <dialog id="settingsDialog" class="settings" tabindex="-1">
+    <button class="icon-btn dialog-close" data-set-close aria-label="Fermer"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <h3>Paramètres</h3>
+
+    <h4 class="set-h">Compte</h4>
+    <div class="set-card">
+      <div class="set-row"><span class="set-l"><b id="setName"></b><small id="setEmail"></small></span></div>
+      <div class="set-row"><span class="set-l">Pseudo<small id="setPseudo"></small></span><button id="pseudoBtn" class="set-act">Choisir</button></div>
+    </div>
+
+    <h4 class="set-h">Synchronisation</h4>
+    <div class="set-card">
+      <div class="set-row"><span class="set-l">Ma liste<small id="syncInfo"></small></span><button id="syncBtn" class="set-act">Synchroniser</button></div>
+      <div class="set-row" id="cronRow" hidden><span class="set-l">Rappels de sortie<small id="cronInfo" class="cron-info"></small></span></div>
+    </div>
+
+    <h4 class="set-h">Mes données</h4>
+    <div class="set-card">
+      <button id="csvBtn" class="set-row set-link">Exporter ma liste (tableur)<span aria-hidden="true">›</span></button>
+      <button id="exportBtn" class="set-row set-link">Télécharger toutes mes données<span aria-hidden="true">›</span></button>
+      <a href="confidentialite.html" class="set-row set-link">Confidentialité<span aria-hidden="true">›</span></a>
+    </div>
+
+    <h4 class="set-h">Zone sensible</h4>
+    <div class="set-card">
+      <button class="set-row set-link danger" data-clear="movie">Vider ma liste de films</button>
+      <button class="set-row set-link danger" data-clear="tv">Vider ma liste de séries</button>
+      <button id="deleteBtn" class="set-row set-link danger">Supprimer mon compte</button>
+    </div>
+  </dialog>
+
   <dialog id="pseudoDialog" class="pseudo">
     <form id="pseudoForm" novalidate>
       <h3 id="pseudoTitle">Choisis ton pseudo</h3>
@@ -375,6 +401,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=70"></script>
+  <script src="app.js?v=71"></script>
 </body>
 </html>

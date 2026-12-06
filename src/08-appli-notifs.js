@@ -146,17 +146,16 @@ $('#notifBox').addEventListener('click', (e) => { if (e.target.closest('[data-pu
 let cronAt = 0;
 function renderCronInfo() {
   const p = $('#cronInfo');
-  if (!p) return;
-  p.hidden = !pushSub;
+  $('#cronRow').hidden = !pushSub;
   if (!pushSub) return;
   const at = new Date(cronAt * 1000);
   const days = Math.round((today0() - new Date(at.getFullYear(), at.getMonth(), at.getDate())) / 86400000);
   const hm = `${at.getHours()} h ${String(at.getMinutes()).padStart(2, '0')}`;
   p.classList.toggle('warn', !cronAt || days > 1);
-  p.textContent = !cronAt ? '⚠️ Rappels : la vérification quotidienne n’a encore jamais tourné'
-    : days <= 0 ? `🔔 Sorties vérifiées aujourd’hui à ${hm}`
-    : days === 1 ? `🔔 Sorties vérifiées hier à ${hm}`
-    : `⚠️ Rappels : dernière vérification le ${at.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}, la tâche quotidienne ne tourne plus`;
+  p.textContent = !cronAt ? '⚠️ La vérification quotidienne n’a encore jamais tourné'
+    : days <= 0 ? `Sorties vérifiées aujourd’hui à ${hm}`
+    : days === 1 ? `Sorties vérifiées hier à ${hm}`
+    : `⚠️ Dernière vérification le ${at.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} : la tâche quotidienne ne tourne plus`;
 }
 
 async function enablePush({ quiet = false } = {}) {

@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 70;                    // affichée dans le menu du compte
+const APP_VERSION = 71;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -562,6 +562,17 @@ function render() {
 }
 
 function renderNow() {
+  renderPage();
+  syncFoot();
+  watchMore(); // la suite (Ma liste, recommandations) se charge en approchant du bas
+}
+// le bas du site (« Fait par amour… », mentions) n'apparaît qu'une fois tout chargé :
+// sinon il serait au milieu des affiches, et repoussé plus bas à chaque paquet
+function syncFoot() {
+  const pending = [...document.querySelectorAll('[data-list-more], [data-more][data-auto]')].some((n) => n.offsetParent);
+  document.body.classList.toggle('more-pending', pending);
+}
+function renderPage() {
   const { type } = state;
   if (!$('#friends').hidden) renderFriends(); // page « Mes amis » ouverte : ses interrupteurs suivent
   const agendaOn = state.view === 'agenda';
@@ -629,7 +640,6 @@ function renderNow() {
       ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   requestAnimationFrame(updateListProgress);
-  requestAnimationFrame(watchMore);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
   // le sélecteur en haut nomme déjà la page : titre seulement pour les équivalents d'un titre
@@ -1279,14 +1289,16 @@ $('#recoReset').addEventListener('click', () => selectItem(null));
 
 // Mobile : fine ligne de progression sous la rangée (où on en est, et quand on arrive au bout)
 // Défilement : la suite de Ma liste et des recommandations s'affiche avant d'arriver en bas
-const moreObserver = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+function loadMore(entries) {
   const hit = entries.find((en) => en.isIntersecting);
   if (!hit) return;
   if (hit.target.matches('[data-list-more]')) state.listLimit += LIST_PAGE;
   else state.recoLimit += RECO_PAGE;
   render();
-}, { rootMargin: '0px 0px 800px 0px' }) : null;
+}
+const moreObserver = 'IntersectionObserver' in window ? new IntersectionObserver(loadMore, { rootMargin: '0px 0px 800px 0px' }) : null;
 function watchMore() {
+  syncFoot();
   if (!moreObserver) return;
   moreObserver.disconnect();
   // « Afficher plus » seulement quand des titres sont déjà prêts ; sinon il reste un bouton à toucher
@@ -2585,7 +2597,7 @@ function renderSyncInfo() {
     : s < 10 ? "synchronisé à l'instant"
     : s < 60 ? `synchronisé il y a ${s} s`
     : `synchronisé il y a ${Math.round(s / 60)} min`;
-  $('#syncInfo').textContent = `Version ${APP_VERSION} · ${when}`;
+  $('#syncInfo').textContent = `${when[0].toUpperCase() + when.slice(1)} · version ${APP_VERSION}`;
 }
 $('#syncBtn').addEventListener('click', async () => {
   $('#syncBtn').disabled = true;
@@ -2626,6 +2638,7 @@ async function showLogin(error = '', withGoogle = true) {
   closeSheet();
   if (el.imp.open) el.imp.close();
   $('#friends').hidden = true;
+  if (settingsDlg?.open) settingsDlg.close();
   el.auth.hidden = false;
   document.body.classList.add('locked');
   authError(error);
@@ -2723,9 +2736,11 @@ function renderUser() {
     img.onload = () => el.userBtn.replaceChildren(img); // la photo remplace l'initiale une fois chargée
     img.src = u.picture;
   }
-  el.userMenu.querySelector('.who').innerHTML = `<b>${esc(u.name)}</b><span>${esc(u.email)}</span>`
-    + (u.pseudo ? `<span class="who-pseudo">Pseudo : <b>${esc(u.pseudo)}</b></span>` : '');
-  $('#pseudoBtn').textContent = u.pseudo ? 'Modifier mon pseudo' : 'Choisir mon pseudo';
+  el.userMenu.querySelector('.who').innerHTML = `<b>${esc(u.name || u.pseudo || u.email)}</b><span>${esc(u.pseudo ? '@' + u.pseudo : u.email)}</span>`;
+  $('#setName').textContent = u.name || '';
+  $('#setEmail').textContent = u.email || '';
+  $('#setPseudo').textContent = u.pseudo || 'Pas encore choisi : tes amis ne peuvent pas t’ajouter';
+  $('#pseudoBtn').textContent = u.pseudo ? 'Modifier' : 'Choisir';
 }
 
 async function logout() {
@@ -2739,12 +2754,26 @@ async function logout() {
 el.userBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   el.userMenu.hidden = !el.userMenu.hidden;
-  if (!el.userMenu.hidden) { renderSyncInfo(); pullLists().then(renderSyncInfo); }
+  if (!el.userMenu.hidden) pullLists();
 });
 document.addEventListener('click', (e) => {
   if (!el.userMenu.hidden && !e.target.closest('#userMenu')) el.userMenu.hidden = true;
 });
 $('#logoutBtn').addEventListener('click', logout);
+
+// ---------- Paramètres ----------
+const settingsDlg = $('#settingsDialog');
+$('#settingsBtn').addEventListener('click', () => {
+  el.userMenu.hidden = true;
+  renderSyncInfo();
+  renderCronInfo();
+  settingsDlg.showModal();
+  settingsDlg.focus(); // pas de cercle de focus sur la croix à l’ouverture
+  pullLists().then(renderSyncInfo);
+});
+settingsDlg.addEventListener('click', (e) => {
+  if (e.target === settingsDlg || e.target.closest('[data-set-close]')) settingsDlg.close();
+});
 
 // RGPD : télécharger toutes ses données (fichier JSON)
 $('#exportBtn').addEventListener('click', async () => {
@@ -3122,17 +3151,16 @@ $('#notifBox').addEventListener('click', (e) => { if (e.target.closest('[data-pu
 let cronAt = 0;
 function renderCronInfo() {
   const p = $('#cronInfo');
-  if (!p) return;
-  p.hidden = !pushSub;
+  $('#cronRow').hidden = !pushSub;
   if (!pushSub) return;
   const at = new Date(cronAt * 1000);
   const days = Math.round((today0() - new Date(at.getFullYear(), at.getMonth(), at.getDate())) / 86400000);
   const hm = `${at.getHours()} h ${String(at.getMinutes()).padStart(2, '0')}`;
   p.classList.toggle('warn', !cronAt || days > 1);
-  p.textContent = !cronAt ? '⚠️ Rappels : la vérification quotidienne n’a encore jamais tourné'
-    : days <= 0 ? `🔔 Sorties vérifiées aujourd’hui à ${hm}`
-    : days === 1 ? `🔔 Sorties vérifiées hier à ${hm}`
-    : `⚠️ Rappels : dernière vérification le ${at.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}, la tâche quotidienne ne tourne plus`;
+  p.textContent = !cronAt ? '⚠️ La vérification quotidienne n’a encore jamais tourné'
+    : days <= 0 ? `Sorties vérifiées aujourd’hui à ${hm}`
+    : days === 1 ? `Sorties vérifiées hier à ${hm}`
+    : `⚠️ Dernière vérification le ${at.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} : la tâche quotidienne ne tourne plus`;
 }
 
 async function enablePush({ quiet = false } = {}) {

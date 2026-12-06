@@ -158,7 +158,7 @@ function renderSyncInfo() {
     : s < 10 ? "synchronisé à l'instant"
     : s < 60 ? `synchronisé il y a ${s} s`
     : `synchronisé il y a ${Math.round(s / 60)} min`;
-  $('#syncInfo').textContent = `Version ${APP_VERSION} · ${when}`;
+  $('#syncInfo').textContent = `${when[0].toUpperCase() + when.slice(1)} · version ${APP_VERSION}`;
 }
 $('#syncBtn').addEventListener('click', async () => {
   $('#syncBtn').disabled = true;
@@ -199,6 +199,7 @@ async function showLogin(error = '', withGoogle = true) {
   closeSheet();
   if (el.imp.open) el.imp.close();
   $('#friends').hidden = true;
+  if (settingsDlg?.open) settingsDlg.close();
   el.auth.hidden = false;
   document.body.classList.add('locked');
   authError(error);
@@ -296,9 +297,11 @@ function renderUser() {
     img.onload = () => el.userBtn.replaceChildren(img); // la photo remplace l'initiale une fois chargée
     img.src = u.picture;
   }
-  el.userMenu.querySelector('.who').innerHTML = `<b>${esc(u.name)}</b><span>${esc(u.email)}</span>`
-    + (u.pseudo ? `<span class="who-pseudo">Pseudo : <b>${esc(u.pseudo)}</b></span>` : '');
-  $('#pseudoBtn').textContent = u.pseudo ? 'Modifier mon pseudo' : 'Choisir mon pseudo';
+  el.userMenu.querySelector('.who').innerHTML = `<b>${esc(u.name || u.pseudo || u.email)}</b><span>${esc(u.pseudo ? '@' + u.pseudo : u.email)}</span>`;
+  $('#setName').textContent = u.name || '';
+  $('#setEmail').textContent = u.email || '';
+  $('#setPseudo').textContent = u.pseudo || 'Pas encore choisi : tes amis ne peuvent pas t’ajouter';
+  $('#pseudoBtn').textContent = u.pseudo ? 'Modifier' : 'Choisir';
 }
 
 async function logout() {
@@ -312,12 +315,26 @@ async function logout() {
 el.userBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   el.userMenu.hidden = !el.userMenu.hidden;
-  if (!el.userMenu.hidden) { renderSyncInfo(); pullLists().then(renderSyncInfo); }
+  if (!el.userMenu.hidden) pullLists();
 });
 document.addEventListener('click', (e) => {
   if (!el.userMenu.hidden && !e.target.closest('#userMenu')) el.userMenu.hidden = true;
 });
 $('#logoutBtn').addEventListener('click', logout);
+
+// ---------- Paramètres ----------
+const settingsDlg = $('#settingsDialog');
+$('#settingsBtn').addEventListener('click', () => {
+  el.userMenu.hidden = true;
+  renderSyncInfo();
+  renderCronInfo();
+  settingsDlg.showModal();
+  settingsDlg.focus(); // pas de cercle de focus sur la croix à l’ouverture
+  pullLists().then(renderSyncInfo);
+});
+settingsDlg.addEventListener('click', (e) => {
+  if (e.target === settingsDlg || e.target.closest('[data-set-close]')) settingsDlg.close();
+});
 
 // RGPD : télécharger toutes ses données (fichier JSON)
 $('#exportBtn').addEventListener('click', async () => {

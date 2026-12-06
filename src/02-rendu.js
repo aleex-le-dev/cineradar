@@ -71,6 +71,17 @@ function render() {
 }
 
 function renderNow() {
+  renderPage();
+  syncFoot();
+  watchMore(); // la suite (Ma liste, recommandations) se charge en approchant du bas
+}
+// le bas du site (« Fait par amour… », mentions) n'apparaît qu'une fois tout chargé :
+// sinon il serait au milieu des affiches, et repoussé plus bas à chaque paquet
+function syncFoot() {
+  const pending = [...document.querySelectorAll('[data-list-more], [data-more][data-auto]')].some((n) => n.offsetParent);
+  document.body.classList.toggle('more-pending', pending);
+}
+function renderPage() {
   const { type } = state;
   if (!$('#friends').hidden) renderFriends(); // page « Mes amis » ouverte : ses interrupteurs suivent
   const agendaOn = state.view === 'agenda';
@@ -138,7 +149,6 @@ function renderNow() {
       ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<br>ou <button class="link" data-import>importe ton historique Netflix</button></div>`);
   requestAnimationFrame(updateListProgress);
-  requestAnimationFrame(watchMore);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
   // le sélecteur en haut nomme déjà la page : titre seulement pour les équivalents d'un titre

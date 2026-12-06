@@ -173,16 +173,25 @@
     setType('movie'); setSection('list'); renderNow();
     const first = document.querySelectorAll('#myList .tile').length;
     check('grande liste : premier paquet seulement', first === LIST_PAGE, first);
-    $1('[data-list-more]').scrollIntoView();
-    await wait(800);
+    await wait(50);
+    check('bas du site caché tant que la liste se charge', getComputedStyle($1('.site-foot')).display === 'none');
+    // arrivée en bas : ce que l'observateur transmet quand le repère devient visible
+    // (appelé directement : Chrome sans fenêtre ne redessine presque jamais, le défilement n'y est pas « vu »)
+    loadMore([{ isIntersecting: true, target: $1('[data-list-more]') }]);
     renderNow();
     const after = document.querySelectorAll('#myList .tile').length;
     check('la suite arrive en défilant', after > first, after);
     state.lists.movie = state.lists.movie.filter((i) => i.id < 900000);
     renderNow();
+    await wait(50);
+    check('bas du site visible une fois tout affiché', getComputedStyle($1('.site-foot')).display !== 'none');
 
     // --- amis : pseudo puis liste d'amis et leurs titres aimés
-    check('menu : « Choisir mon pseudo » sans pseudo', $1('#pseudoBtn').textContent === 'Choisir mon pseudo');
+    check('paramètres : « Choisir » sans pseudo', $1('#pseudoBtn').textContent === 'Choisir');
+    $1('#settingsBtn').click();
+    check('paramètres ouverts, menu fermé', $1('#settingsDialog').open && el.userMenu.hidden && /version/.test($1('#syncInfo').textContent), $1('#syncInfo').textContent);
+    $1('[data-set-close]').click();
+    check('paramètres fermés', !$1('#settingsDialog').open);
     openPseudo(true);
     $1('#pseudoInput').value = 'pandou';
     $1('#pseudoInput').dispatchEvent(new Event('input'));
@@ -196,7 +205,7 @@
     $1('#pseudoForm').requestSubmit();
     await wait(300);
     check('pseudo enregistré', SRV.pseudo === 'Testeur' && state.user.pseudo === 'Testeur' && !$1('#pseudoDialog').open);
-    check('pseudo dans le menu', $1('#userMenu .who').textContent.includes('Testeur') && $1('#pseudoBtn').textContent === 'Modifier mon pseudo');
+    check('pseudo dans le menu et les paramètres', $1('#userMenu .who').textContent.includes('@Testeur') && $1('#setPseudo').textContent === 'Testeur' && $1('#pseudoBtn').textContent === 'Modifier');
     openFriends();
     await wait(300);
     check('page Mes amis ouverte, vide', !$1('#friends').hidden && $1('#frBody').textContent.includes('Ajoute un ami'));

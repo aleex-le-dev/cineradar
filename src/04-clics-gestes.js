@@ -94,14 +94,16 @@ $('#recoReset').addEventListener('click', () => selectItem(null));
 
 // Mobile : fine ligne de progression sous la rangée (où on en est, et quand on arrive au bout)
 // Défilement : la suite de Ma liste et des recommandations s'affiche avant d'arriver en bas
-const moreObserver = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+function loadMore(entries) {
   const hit = entries.find((en) => en.isIntersecting);
   if (!hit) return;
   if (hit.target.matches('[data-list-more]')) state.listLimit += LIST_PAGE;
   else state.recoLimit += RECO_PAGE;
   render();
-}, { rootMargin: '0px 0px 800px 0px' }) : null;
+}
+const moreObserver = 'IntersectionObserver' in window ? new IntersectionObserver(loadMore, { rootMargin: '0px 0px 800px 0px' }) : null;
 function watchMore() {
+  syncFoot();
   if (!moreObserver) return;
   moreObserver.disconnect();
   // « Afficher plus » seulement quand des titres sont déjà prêts ; sinon il reste un bouton à toucher
