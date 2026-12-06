@@ -1944,3 +1944,21 @@ dialog.plats:focus { outline: none; }
 }
 .fr-hint { margin-bottom: 14px; font-size: 13.5px; line-height: 1.5; }
 .fr-hint b { color: var(--text); }
+
+/* ---------- « À voir | Déjà vu » sur les affiches : toute la largeur, aussi sur tablette et ordinateur ---------- */
+@media (min-width: 600px) {
+  .tile .status-toggle { left: 6px; right: 6px; bottom: 6px; transform: none; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; }
+  .tile .status-toggle .st { height: 34px; padding: 0 4px; font-size: 13.5px; }
+  .tile .prog-badge { bottom: 52px; font-size: 12px; }
+  .tile .fiche, .rail .tile .fiche { bottom: 52px; padding: 5px 14px; font-size: 13px; }
+}
+@media (max-width: 599px) {
+  .tile .fiche, .rail .tile .fiche { bottom: 58px; padding: 5px 14px; font-size: 13px; }
+}
+
+/* ---------- Bas du site toujours tout en bas de l'écran, centré (même sur une page courte) ---------- */
+body { display: flex; flex-direction: column; }
+body > main { flex: 1 0 auto; display: flex; flex-direction: column; }
+body > main > * { flex-shrink: 0; }
+.site-foot { margin-top: auto; width: 100%; text-align: center; padding-top: 24px; }
+.site-foot .legal-links { justify-content: center; }
