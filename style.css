@@ -1362,7 +1362,7 @@ dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }
   overflow: hidden;
   border-radius: 22px;
   background: var(--surface);
-  box-shadow: 0 20px 50px #000c;
+  box-shadow: none; /* pas d'ombre qui déborde sur les boutons */
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
@@ -1690,7 +1690,8 @@ body.locked .install-bar, body.deck-open .install-bar { display: none; }
   z-index: 3;
   margin: 20px -20px -24px;
   padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, var(--surface) 22%);
+  background: var(--surface); /* fond plein : rien ne passe en ombre derrière les boutons */
+  border-top: 1px solid var(--line);
 }
 .sheet-actions .sa-remove { margin-top: 10px; }
 .ag-tag { white-space: nowrap; }
@@ -1764,3 +1765,4 @@ dialog.plats { width: min(92vw, 420px); margin: auto; }
 /* fiche : icônes dans « J'ai aimé | Pas aimé » */
 .status-toggle.like .st { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .more-sentinel { grid-column: 1 / -1; height: 1px; }
+.deck-actions, .deck-later { position: relative; z-index: 2; }
