@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 60;                    // affichée dans le menu du compte
+const APP_VERSION = 61;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -47,7 +47,7 @@ const state = {
   listLimit: LIST_PAGE,
   selected: { movie: null, tv: null }, // titre de « Ma liste » dont on affiche les équivalents
   section: 'reco',                // page d'accueil : « Pour toi » ; l'autre : « Ma liste »
-  listFilter: { movie: 'all', tv: 'all' }, // filtre de Ma liste : all / todo (à voir) / seen (déjà vu)
+  listFilter: { movie: 'todo', tv: 'todo' }, // filtre de Ma liste : todo (à voir, par défaut) / seen (déjà vu)
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
@@ -590,10 +590,10 @@ function renderNow() {
   const nWait = fullList.filter(needsLike).length; // vus, sans avis
   const nTodo = fullList.filter((i) => i.status === 'todo').length;
   const nSeen = fullList.filter((i) => i.status === 'seen').length;
-  if (lf === 'wait') state.listFilter[type] = 'all'; // ancien filtre « À classer »
+  if (lf !== 'todo' && lf !== 'seen') state.listFilter[type] = 'todo'; // anciens filtres « Tout » / « À classer »
   const undo = state.undo?.type === type ? state.undo.steps : null;
   $('#listFilter').hidden = !fullList.length && !undo;
-  setHTML($('#listFilter'), (fullList.length ? [['all', 'Tout', fullList.length], ['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
+  setHTML($('#listFilter'), (fullList.length ? [['todo', 'À voir', nTodo], ['seen', 'Déjà vu', nSeen]]
     .map(([v, label, n]) => `<button class="chip ${state.listFilter[type] === v ? 'on' : ''}" data-lf="${v}">${label} <span>${n}</span></button>`).join('') : '')
     + (undo ? (() => {
       const last = undo[undo.length - 1];
@@ -609,7 +609,7 @@ function renderNow() {
       .map((i) => `<img src="${IMG}w92${i.poster}" alt="" width="46" height="69" decoding="async">`).join(''));
   }
   const lfNow = state.listFilter[type];
-  const list = lfNow === 'all' ? fullList : fullList.filter((i) => i.status === lfNow);
+  const list = fullList.filter((i) => i.status === lfNow);
   const sel = selectedItem();
   // Ma liste reste en haut. Titre sélectionné : sous la liste, lui seul à gauche et ses recommandations à droite.
   $('#recoZone').classList.toggle('split', !!sel);
@@ -721,7 +721,7 @@ function renderNow() {
   } else if (loading || checking) {
     setHTML(el.reco, Array.from({ length: 9 }, () => '<div class="tile"><div class="card skel"></div></div>').join(''));
   } else {
-    setHTML(el.reco, `<div class="empty">${list.length
+    setHTML(el.reco, `<div class="empty">${fullList.length
       ? (sel ? 'Aucun équivalent de la même catégorie pour ce titre.'
         : raw.length ? 'Aucun titre ne correspond à ces filtres.'
           : !liked(fullList).length ? 'Les recommandations se basent uniquement sur les titres que tu as aimés. Mets « Déjà vu » puis « J’ai aimé » sur au moins un titre.'

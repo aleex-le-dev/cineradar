@@ -115,7 +115,8 @@
     check('export tableur', csv.includes('"Game of Thrones"') && csv.includes('J’ai aimé') && csv.includes('S3 · É5'));
 
     // --- Ma liste : pastille « où j'en suis »
-    setType('tv'); setSection('list'); renderNow();
+    setType('tv'); setSection('list'); state.listFilter.tv = 'seen'; renderNow();
+    check('filtres : « À voir » et « Déjà vu » seulement', document.querySelectorAll('#listFilter [data-lf]').length === 2 && !$1('[data-lf="all"]'));
     check('pastille S·É sur l’affiche', $1('.prog-badge')?.textContent === 'S3 · É5');
 
     // --- écran de classement : les titres vus sans avis (Inception, Game of Thrones au départ)

@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 60;                    // affichée dans le menu du compte
+const APP_VERSION = 61;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -47,7 +47,7 @@ const state = {
   listLimit: LIST_PAGE,
   selected: { movie: null, tv: null }, // titre de « Ma liste » dont on affiche les équivalents
   section: 'reco',                // page d'accueil : « Pour toi » ; l'autre : « Ma liste »
-  listFilter: { movie: 'all', tv: 'all' }, // filtre de Ma liste : all / todo (à voir) / seen (déjà vu)
+  listFilter: { movie: 'todo', tv: 'todo' }, // filtre de Ma liste : todo (à voir, par défaut) / seen (déjà vu)
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
   // « En français uniquement » est coché à chaque ouverture ; « Sans animés » garde le dernier choix
