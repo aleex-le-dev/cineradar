@@ -340,7 +340,7 @@ async function addToGoogleCalendar(e) {
     L.where ? `<b>Où regarder :</b> ${esc(L.where)}` : '',
     L.trailer ? `<b>Bande-annonce (${L.trailer.lang}) :</b> ${a(L.trailer.url, 'regarder sur YouTube')}` : '',
     L.poster ? `<b>Affiche :</b> ${a(L.poster, 'voir l’affiche')}` : '',
-    `<b>Fiche :</b> ${a(L.tmdb, 'TMDB')} · ${a(SITE, 'CinéRadar')}`,
+    `<b>Fiche :</b> ${a(L.tmdb, 'TMDB')} · ${a(SITE, 'Popcorn')}`,
   ].filter((x, i, arr) => x !== '' || (i > 0 && arr[i - 1] !== '')).join('<br>');
   const start = parseDay(e.date);
   const end = new Date(start); end.setDate(end.getDate() + 1);
@@ -374,7 +374,7 @@ async function exportICS() {
   };
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const infos = await Promise.all(agendaShown.map(eventInfo));
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CineRadar//Agenda//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:CinéRadar'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Popcorn//Agenda//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Popcorn'];
   agendaShown.forEach((e, i) => {
     const L = eventLines(e, infos[i]);
     const d = parseDay(e.date);
@@ -399,7 +399,7 @@ async function exportICS() {
   });
   lines.push('END:VCALENDAR');
   const url = URL.createObjectURL(new Blob([lines.map(fold).join('\r\n')], { type: 'text/calendar;charset=utf-8' }));
-  const link = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-agenda.ics' });
+  const link = Object.assign(document.createElement('a'), { href: url, download: 'popcorn-agenda.ics' });
   document.body.append(link);
   link.click();
   link.remove();

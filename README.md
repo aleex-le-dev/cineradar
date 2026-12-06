@@ -1,4 +1,4 @@
-# CinéRadar 🎬
+# Popcorn 🍿
 
 Une web app minimaliste, pensée pour le mobile, qui suggère des films et des séries proches de ceux que tu aimes, grâce à l'API [TMDB](https://www.themoviedb.org/).
 

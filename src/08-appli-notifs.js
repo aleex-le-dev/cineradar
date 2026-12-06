@@ -32,7 +32,7 @@ window.addEventListener('appinstalled', () => {
   installEvt = null;
   hideInstall(false);
   $('#installMenu').hidden = true;
-  toast('CinéRadar est installée');
+  toast('Popcorn est installée');
 });
 $('#installGo').addEventListener('click', async () => {
   if (!installEvt) return;
@@ -110,7 +110,7 @@ $('#csvBtn').addEventListener('click', () => {
   // point-virgule et BOM : s'ouvre directement dans Excel en français
   const csv = '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-ma-liste.csv' });
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'popcorn-ma-liste.csv' });
   document.body.append(a);
   a.click();
   a.remove();

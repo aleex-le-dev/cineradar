@@ -1,4 +1,4 @@
-// Tests de CinéRadar dans un vrai navigateur (Chrome sans fenêtre), avec un faux serveur (api.php simulé).
+// Tests de Popcorn dans un vrai navigateur (Chrome sans fenêtre), avec un faux serveur (api.php simulé).
 // Les appels TMDB sont réels : il faut config.js (clé TMDB) et une connexion internet.
 // Usage : node tests/run.cjs        (CHROME=chemin/vers/chrome pour un autre navigateur)
 const fs = require('fs');

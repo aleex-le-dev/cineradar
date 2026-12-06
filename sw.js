@@ -1,9 +1,9 @@
-// CinéRadar : cache hors ligne pour aller plus vite sur mobile
+// Popcorn : cache hors ligne pour aller plus vite sur mobile
 //  - images TMDB : cache d'abord (elles ne changent jamais), 800 max
 //  - réponses de l'API TMDB : affichage immédiat du cache puis mise à jour en arrière-plan, 600 max
 //  - fichiers du site : réseau d'abord (les mises à jour s'affichent tout de suite), cache si hors ligne
 //  - api.php (compte, listes) et connexion Google : jamais mis en cache
-const VERSION = 'v84';
+const VERSION = 'v85';
 // affiches et réponses TMDB : caches gardés d'une version à l'autre (rien à recharger après une mise à jour)
 const IMG_CACHE = 'cr-img';
 const API_CACHE = 'cr-api';
@@ -87,7 +87,7 @@ self.addEventListener('fetch', (e) => {
 // Marche aussi quand l'appli est fermée.
 self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
-    let n = { title: 'CinéRadar', body: 'Une sortie de ta liste est disponible aujourd’hui.', url: './?view=agenda' };
+    let n = { title: 'Popcorn', body: 'Une sortie de ta liste est disponible aujourd’hui.', url: './?view=agenda' };
     try {
       const r = await fetch('api.php?action=push-today', { credentials: 'include', cache: 'no-store', headers: { 'X-CineRadar': '1' } });
       if (r.ok) { const j = await r.json(); if (j.title) n = j; }

@@ -153,7 +153,7 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) pullLists(); });
 
 // Paramètres : version de l'appli, en petit tout en bas (la synchro est automatique)
 function renderSyncInfo() {
-  $('#appVersion').textContent = `CinéRadar · version ${APP_VERSION}`;
+  $('#appVersion').textContent = `Popcorn · version ${APP_VERSION}`;
 }
 
 setInterval(() => { if (document.visibilityState === 'visible') pullLists(); }, 60000);
@@ -351,7 +351,7 @@ $('#exportBtn').addEventListener('click', async () => {
   try {
     const data = await api('export');
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-mes-donnees.json' });
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'popcorn-mes-donnees.json' });
     document.body.append(a);
     a.click();
     a.remove();
@@ -366,7 +366,7 @@ $('#deleteBtn').addEventListener('click', async () => {
   el.userMenu.hidden = true;
   const ok = await askConfirm({
     title: 'Supprimer ton compte ?',
-    text: 'Ton compte CinéRadar et toute ta liste (films, séries, agenda) seront supprimés définitivement. Cette action est irréversible.',
+    text: 'Ton compte Popcorn et toute ta liste (films, séries, agenda) seront supprimés définitivement. Cette action est irréversible.',
     ok: 'Supprimer',
   });
   if (!ok) return;
@@ -500,7 +500,7 @@ function showOffline() {
   document.body.classList.add('locked');
   el.gBtn.innerHTML = '';
   el.authError.hidden = false;
-  el.authError.innerHTML = 'Impossible de joindre CinéRadar. Vérifie ta connexion internet.<br><button type="button" class="btn ghost" id="retryBoot">Réessayer</button>';
+  el.authError.innerHTML = 'Impossible de joindre Popcorn. Vérifie ta connexion internet.<br><button type="button" class="btn ghost" id="retryBoot">Réessayer</button>';
   $('#retryBoot').addEventListener('click', () => location.reload());
   addEventListener('online', () => location.reload(), { once: true });
 }

@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 84;                    // affichée dans le menu du compte
+const APP_VERSION = 85;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -2100,7 +2100,7 @@ async function addToGoogleCalendar(e) {
     L.where ? `<b>Où regarder :</b> ${esc(L.where)}` : '',
     L.trailer ? `<b>Bande-annonce (${L.trailer.lang}) :</b> ${a(L.trailer.url, 'regarder sur YouTube')}` : '',
     L.poster ? `<b>Affiche :</b> ${a(L.poster, 'voir l’affiche')}` : '',
-    `<b>Fiche :</b> ${a(L.tmdb, 'TMDB')} · ${a(SITE, 'CinéRadar')}`,
+    `<b>Fiche :</b> ${a(L.tmdb, 'TMDB')} · ${a(SITE, 'Popcorn')}`,
   ].filter((x, i, arr) => x !== '' || (i > 0 && arr[i - 1] !== '')).join('<br>');
   const start = parseDay(e.date);
   const end = new Date(start); end.setDate(end.getDate() + 1);
@@ -2134,7 +2134,7 @@ async function exportICS() {
   };
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const infos = await Promise.all(agendaShown.map(eventInfo));
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CineRadar//Agenda//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:CinéRadar'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Popcorn//Agenda//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Popcorn'];
   agendaShown.forEach((e, i) => {
     const L = eventLines(e, infos[i]);
     const d = parseDay(e.date);
@@ -2159,7 +2159,7 @@ async function exportICS() {
   });
   lines.push('END:VCALENDAR');
   const url = URL.createObjectURL(new Blob([lines.map(fold).join('\r\n')], { type: 'text/calendar;charset=utf-8' }));
-  const link = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-agenda.ics' });
+  const link = Object.assign(document.createElement('a'), { href: url, download: 'popcorn-agenda.ics' });
   document.body.append(link);
   link.click();
   link.remove();
@@ -2598,7 +2598,7 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) pullLists(); });
 
 // Paramètres : version de l'appli, en petit tout en bas (la synchro est automatique)
 function renderSyncInfo() {
-  $('#appVersion').textContent = `CinéRadar · version ${APP_VERSION}`;
+  $('#appVersion').textContent = `Popcorn · version ${APP_VERSION}`;
 }
 
 setInterval(() => { if (document.visibilityState === 'visible') pullLists(); }, 60000);
@@ -2796,7 +2796,7 @@ $('#exportBtn').addEventListener('click', async () => {
   try {
     const data = await api('export');
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-mes-donnees.json' });
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'popcorn-mes-donnees.json' });
     document.body.append(a);
     a.click();
     a.remove();
@@ -2811,7 +2811,7 @@ $('#deleteBtn').addEventListener('click', async () => {
   el.userMenu.hidden = true;
   const ok = await askConfirm({
     title: 'Supprimer ton compte ?',
-    text: 'Ton compte CinéRadar et toute ta liste (films, séries, agenda) seront supprimés définitivement. Cette action est irréversible.',
+    text: 'Ton compte Popcorn et toute ta liste (films, séries, agenda) seront supprimés définitivement. Cette action est irréversible.',
     ok: 'Supprimer',
   });
   if (!ok) return;
@@ -2945,7 +2945,7 @@ function showOffline() {
   document.body.classList.add('locked');
   el.gBtn.innerHTML = '';
   el.authError.hidden = false;
-  el.authError.innerHTML = 'Impossible de joindre CinéRadar. Vérifie ta connexion internet.<br><button type="button" class="btn ghost" id="retryBoot">Réessayer</button>';
+  el.authError.innerHTML = 'Impossible de joindre Popcorn. Vérifie ta connexion internet.<br><button type="button" class="btn ghost" id="retryBoot">Réessayer</button>';
   $('#retryBoot').addEventListener('click', () => location.reload());
   addEventListener('online', () => location.reload(), { once: true });
 }
@@ -3053,7 +3053,7 @@ window.addEventListener('appinstalled', () => {
   installEvt = null;
   hideInstall(false);
   $('#installMenu').hidden = true;
-  toast('CinéRadar est installée');
+  toast('Popcorn est installée');
 });
 $('#installGo').addEventListener('click', async () => {
   if (!installEvt) return;
@@ -3131,7 +3131,7 @@ $('#csvBtn').addEventListener('click', () => {
   // point-virgule et BOM : s'ouvre directement dans Excel en français
   const csv = '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: 'cineradar-ma-liste.csv' });
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'popcorn-ma-liste.csv' });
   document.body.append(a);
   a.click();
   a.remove();

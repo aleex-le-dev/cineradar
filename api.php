@@ -1,5 +1,5 @@
 <?php
-// CinéRadar — mini API : connexion Google + une liste par compte.
+// Popcorn — mini API : connexion Google + une liste par compte.
 // Actions : config, me, login, logout, lists, save, export, delete, prefs, push-*, pseudo, friends…   (api.php?action=…)
 declare(strict_types=1);
 
@@ -568,9 +568,9 @@ switch ("$method $action") {
     // RGPD : droit d'accès / portabilité (toutes les données détenues sur le compte)
     case 'GET export':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
-        header('Content-Disposition: attachment; filename="cineradar-mes-donnees.json"');
+        header('Content-Disposition: attachment; filename="popcorn-mes-donnees.json"');
         out([
-            'service' => 'CinéRadar — https://pandou.salutalex.fr',
+            'service' => 'Popcorn — https://pandou.salutalex.fr',
             'exporte_le' => date('c'),
             'compte' => publicUser($user),
             'listes' => array_intersect_key(loadLists(dataFile($user, $SECRET)), ['movie' => 1, 'tv' => 1]),
