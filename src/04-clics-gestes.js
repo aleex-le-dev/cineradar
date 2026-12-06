@@ -161,7 +161,11 @@ function openDeck(type = state.type) {
 // Le classement s'affiche sous le logo, qui reste visible (la recherche est masquée)
 function placeDeck() {
   if (deck.el.hidden) return;
-  deck.el.style.top = Math.max(0, Math.round(document.querySelector('header.top').getBoundingClientRect().bottom)) + 'px';
+  const top = Math.max(0, Math.round(document.querySelector('header.top').getBoundingClientRect().bottom));
+  deck.el.style.top = top + 'px';
+  // hauteur réellement visible (barres du navigateur comprises) : les boutons du bas ne passent jamais dessous
+  deck.el.style.bottom = 'auto';
+  deck.el.style.height = `${(window.visualViewport?.height || innerHeight) - top}px`;
   // carte aux proportions d'une affiche (2:3) : rien n'est rogné sur grand écran
   deck.stack.style.maxWidth = deck.stack.style.maxHeight = '';
   const h = deck.stack.clientHeight, w = deck.stack.clientWidth;
@@ -169,6 +173,7 @@ function placeDeck() {
   else deck.stack.style.maxWidth = Math.round(h / 1.5) + 'px';                     // écran large : on limite la largeur
 }
 window.addEventListener('resize', placeDeck);
+window.visualViewport?.addEventListener('resize', placeDeck);
 
 function closeDeck() {
   if (deck.el.hidden) return;
