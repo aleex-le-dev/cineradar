@@ -1,44 +1,88 @@
-# Popcorn 🍿
+<div align="center">
 
-Une web app minimaliste, pensée pour le mobile, qui suggère des films et des séries proches de ceux que tu aimes, grâce à l'API [TMDB](https://www.themoviedb.org/).
+<img src="favicon.svg" width="72" alt="">
 
-## Fonctionnement
+# 🍿 POPCORN
 
-- Deux catégories, **Films** et **Séries**, chacune avec sa propre liste.
-- Cherche un titre et ajoute-le à **Ma liste**.
-- La section **Pour toi** affiche aussitôt les titres similaires, **triés par note**, les mieux notés en premier.
-- Les titres avec moins de 80 votes sont écartés, et un badge `×N` indique qu'un titre est recommandé par plusieurs éléments de ta liste.
-- La liste est sauvegardée dans le navigateur (localStorage).
-- **Mes amis** (menu du compte) : chacun choisit un pseudo unique (après la connexion Google ou depuis le profil, modifiable s'il est libre). On ajoute un ami avec son pseudo pour voir les films et séries qu'il a aimés, et les ajouter à sa propre liste.
+**Tes films et séries préférés, et tout ce que tu vas aimer ensuite.**
 
-## Lancer
+![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla-E50914?style=flat-square&logo=javascript&logoColor=white)
+![PHP](https://img.shields.io/badge/PHP-8-E50914?style=flat-square&logo=php&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-hors_ligne-141414?style=flat-square&logo=pwa&logoColor=white)
+![Google](https://img.shields.io/badge/Connexion-Google-141414?style=flat-square&logo=google&logoColor=white)
+![TMDB](https://img.shields.io/badge/TMDB-API-141414?style=flat-square&logo=themoviedatabase&logoColor=white)
 
-Aucune installation ni build : ouvre `index.html` dans un navigateur, ou envoie les fichiers sur n'importe quel hébergement statique.
+[pandou.salutalex.fr](https://pandou.salutalex.fr)
 
-### Clé API TMDB
-
-Crée une clé gratuite sur <https://www.themoviedb.org/settings/api>, puis au choix :
-
-- **Rien à faire :** l'app la demande au premier lancement et la garde dans ton navigateur.
-- **Fichier de config :** copie `config.example.js` en `config.js` et colle ta clé dedans. `config.js` est dans le `.gitignore` et n'est jamais publié sur GitHub.
-
-> Attention : si tu mets `config.js` en ligne sur ton hébergement, la clé sera lisible par les visiteurs du site (c'est le cas de toute clé utilisée côté navigateur). Une clé TMDB en lecture seule ne présente pas de gros risque, mais sans `config.js` chaque visiteur utilise sa propre clé.
-
-## Fichiers
-
-| Fichier | Rôle |
-|---|---|
-| `index.html` | Structure de la page |
-| `style.css` | Design, pensé d'abord pour mobile |
-| `src/*.js` | Code de l'appli, par thème (base, rendu, fiche, gestes, agenda, import, compte et synchro, notifications) |
-| `app.js` | Fichier servi au navigateur, **généré** à partir de `src/` : `node build.cjs` |
-| `api.php` | Compte Google, synchro des listes, notifications (tâche planifiée de 9 h) |
-| `sw.js` | Cache hors ligne et réception des notifications |
-| `tests/` | Tests dans Chrome sans fenêtre avec un faux serveur : `node tests/run.cjs` |
-| `config.example.js` | Modèle de configuration (clé TMDB) |
-
-Après une modification dans `src/`, lancer `node build.cjs` puis `node tests/run.cjs`.
+</div>
 
 ---
 
-Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.
+## ✦ L'expérience
+
+- **Films et Séries**, chacun avec sa propre liste : cherche un titre, ajoute-le à **Ma liste**
+- **Pour toi** : suggestions des titres proches de ce que tu aimes, **triées par note**, badge `×N` quand plusieurs titres de ta liste les recommandent
+- **À voir / Déjà vu** : classe ta liste en un geste, puis un paquet de cartes à **glisser** (J'ai aimé / Pas aimé) avec bouton Retour
+- **Agenda** : les prochaines sorties de ta liste, **notifications** le jour J et export calendrier (`.ics`)
+- **Amis** : un pseudo unique par compte, ajoute un ami pour voir ses films et séries aimés, cœur sur ceux que vous aimez tous les deux, ajout en 1 clic
+- **Mes plateformes** : logos de diffusion en France sur chaque fiche, filtre « uniquement sur mes plateformes » au choix
+- **Import Netflix** : ton historique CSV devient ta liste « Déjà vu »
+- **Connexion Google** : liste synchronisée entre tes appareils, export et suppression de tes données à tout moment
+- **Mobile d'abord** : onglets en bas, gestes de balayage, installable comme une appli, fonctionne hors ligne
+- **Sur PC** : onglets en haut, **fiche au survol** des affiches (genres, note, résumé, plateformes)
+- **Thème sombre** par défaut, **thème clair** au choix dans le menu du profil
+
+## ✦ Comment ça marche
+
+```
+Navigateur ──API TMDB──▶ recherche, fiches, suggestions, plateformes
+    │
+    └──api.php──▶ comptes Google, listes, amis ──▶ data/ (hébergeur)
+                        ▲
+          tâche planifiée 9 h : notifications des sorties du jour
+```
+
+Sans connexion, la liste reste dans le navigateur. Une fois connecté, elle est synchronisée par `api.php` : les fichiers de `data/` sont nommés par empreinte, sans e-mail en clair.
+
+## ✦ Démarrage
+
+```powershell
+Copy-Item config.example.js config.js            # clé API TMDB
+Copy-Item api-config.example.php api-config.php  # ID client Google + secret
+node build.cjs                                   # assemble src/ en app.js
+node tests/run.cjs                               # tests dans Chrome sans fenêtre
+```
+
+Sans `config.js`, l'appli demande la clé TMDB au premier lancement et la garde dans le navigateur.
+
+## ✦ Publication
+
+| Commande | Effet |
+|---|---|
+| `./deploy.sh` | Build, tests, version suivante, envoi FTPS de tout le site |
+| `./deploy.sh api.php` | Seulement ces fichiers (+ `index.html`, `app.js`, `sw.js`) |
+| `./deploy.sh --no-tests …` | Même chose, sans les tests |
+
+Identifiants FTP dans `.env.deploy`. Les images (icônes, `og-image.png`) se passent explicitement en argument.
+
+## ✦ Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `src/*.js` | Code par thème : base, rendu, fiche, gestes, agenda, import, compte, notifications, amis, survol |
+| `app.js` | **Généré** depuis `src/` par `node build.cjs`, ne pas modifier |
+| `api.php` | Comptes, synchro, amis, notifications |
+| `sw.js` | Cache hors ligne et réception des notifications |
+| `tests/` | Faux serveur + suite de tests Chrome sans fenêtre |
+
+## ✦ Stack
+
+`JavaScript` · `HTML` · `CSS` · `PHP` · `Service Worker` · `Web Push` · `Google Identity` · `API TMDB`
+
+## ✦ Sécurité
+
+Aucun identifiant dans le dépôt : `config.js`, `api-config.php`, `.env.deploy` et `data/` sont ignorés par Git. Session en cookie signé (`HttpOnly`, `Secure`), en-tête anti-CSRF sur chaque requête. Ne jamais changer le `secret` après la mise en ligne : les listes existantes deviendraient introuvables.
+
+---
+
+<div align="center"><sub>Projet personnel · Fait par amour pour Pandou ❤️ · Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB</sub></div>
