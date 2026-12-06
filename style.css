@@ -202,15 +202,15 @@ a.brand { color: inherit; text-decoration: none; -webkit-tap-highlight-color: tr
 }
 @media (max-width: 599px) { .rail::-webkit-scrollbar { display: none; } } /* mobile : pas de barre */
 .rail .tile {
-  flex: 0 0 28vw;
-  max-width: 150px;
+  flex: 0 0 42vw; /* mobile : 2 affiches et un bout de la suivante */
+  max-width: 190px;
   scroll-snap-align: start;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px 10px;
+  grid-template-columns: repeat(2, 1fr); /* mobile : 2 par ligne, affiches et boutons plus grands */
+  gap: 18px 12px;
 }
 
 @media (min-width: 600px) {
@@ -1220,7 +1220,12 @@ button, a, label, .card { touch-action: manipulation; }
 .tile.is-wait .name::before { content: 'À classer · '; color: var(--gold); font-weight: 600; }
 /* « À voir | Déjà vu » : toujours sur une ligne, plus serré sur les petites affiches */
 .status-toggle, .status-toggle .st { white-space: nowrap; }
-@media (max-width: 400px) { .status-toggle .st { padding: 0 5px; font-size: 10.5px; } }
+/* mobile : affiches plus grandes (2 par ligne), interrupteur plus facile à toucher */
+@media (max-width: 599px) {
+  .tile .status-toggle { bottom: 7px; padding: 3px; }
+  .tile .status-toggle .st { height: 30px; padding: 0 12px; font-size: 13px; }
+  .tile .prog-badge { bottom: 50px; font-size: 12px; }
+}
 
 /* ---------- Fenêtre de confirmation ---------- */
 dialog.confirm { width: min(92vw, 380px); margin: auto; }
@@ -1245,8 +1250,8 @@ dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }
 /* ---------- Ma liste : « Tout voir » en grille ---------- */
 .rail.as-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px 10px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px 12px;
   overflow: visible;
   scroll-snap-type: none;
   margin: 0 0 28px;
