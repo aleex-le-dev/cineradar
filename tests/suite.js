@@ -257,6 +257,18 @@
     renderNow();
     check('onglet Films : page Amis masquée', $1('#friends').hidden && !el.home.hidden);
 
+    // --- ordinateur : infos au survol d'une affiche
+    state.index.set(k(27205, 'movie'), { id: 27205, title: 'Inception', year: '2010', poster: null, vote: 8.4, genres: [28], overview: 'Un voleur…' });
+    $1('main').insertAdjacentHTML('beforeend', '<div class="tile" id="tHov"><button class="card" data-open="27205" data-type="movie"></button></div>');
+    showHover($1('#tHov .card'));
+    await wait(2500);
+    const hc = $1('.hover-card');
+    check('survol : titre, statut et plateformes', !hc.hidden && hc.textContent.includes('Inception') && hc.textContent.includes('aimé')
+      && /Où regarder|plateforme|location/i.test(hc.textContent), hc.textContent.replace(/\s+/g, ' ').slice(0, 200));
+    hideHover();
+    $1('#tHov').remove();
+    check('survol : la carte disparaît', hc.hidden);
+
     check('aucune erreur JavaScript', !window.__errors?.length, (window.__errors || []).join(' | '));
   }
 

@@ -117,10 +117,7 @@ function renderFriends() {
       <button class="fr-del" data-fr-del="${esc(f.pseudo)}" aria-label="Retirer ${esc(f.pseudo)} de mes amis" title="Retirer">${ICON.x}</button>
     </div>`).join('');
   setHTML(fr.body, `
-    <div class="fr-me">
-      ${me ? `<span>Ton pseudo : <b>${esc(me)}</b></span><button class="text-btn" data-fr-pseudo>Modifier</button>`
-        : `<span>Choisis un pseudo pour que tes amis puissent t'ajouter.</span><button class="btn" data-fr-pseudo>Choisir mon pseudo</button>`}
-    </div>
+    ${me ? '' : `<p class="muted fr-hint">Pour que tes amis puissent t'ajouter, choisis ton pseudo dans <b>Paramètres</b> (menu du profil).</p>`}
     <form class="fr-add" id="frAdd">
       <input id="frInput" type="text" placeholder="Pseudo de ton ami" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" aria-label="Pseudo de ton ami">
       <button class="btn" type="submit">Ajouter</button>
@@ -170,7 +167,6 @@ function renderFriend() {
 
 fr.el.addEventListener('click', (e) => {
   if (e.target.closest('[data-fr-back]')) return friendsBack();
-  if (e.target.closest('[data-fr-pseudo]')) return openPseudo();
   const t = e.target.closest('[data-fr-type]');
   if (t) { fr.type = t.dataset.frType; return renderFriends(); }
   const u = e.target.closest('[data-fr-unseen]');
