@@ -50,7 +50,8 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=82">
+  <script>try { if (localStorage.getItem('cineradar.theme') === '"light"') { document.documentElement.dataset.theme = 'light'; document.querySelector('meta[name="theme-color"]').content = '#f4f4f7'; } } catch (e) {}</script>
+  <link rel="stylesheet" href="style.css?v=83">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -369,6 +370,11 @@
       <div class="set-row"><span class="set-l">Pseudo<small id="setPseudo"></small></span><button id="pseudoBtn" class="set-act">Choisir</button></div>
     </div>
 
+    <h4 class="set-h">Apparence</h4>
+    <div class="set-card">
+      <div class="set-row"><span class="set-l">Thème</span><span class="theme-seg" role="group" aria-label="Thème"><button type="button" data-theme-set="dark">Sombre</button><button type="button" data-theme-set="light">Clair</button></span></div>
+    </div>
+
     <h4 class="set-h">Mes données</h4>
     <div class="set-card">
       <button id="importBtn" class="set-row set-link">Importer mon historique Netflix (CSV)<span aria-hidden="true">›</span></button>
@@ -402,6 +408,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=82"></script>
+  <script src="app.js?v=83"></script>
 </body>
 </html>

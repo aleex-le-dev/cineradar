@@ -277,6 +277,14 @@
     el.imp.close();
     state.lists.movie = keep; renderNow();
 
+    // --- thème : sombre par défaut, clair au choix (mémorisé)
+    check('thème sombre par défaut', !document.documentElement.dataset.theme && $1('[data-theme-set="dark"]').classList.contains('on'));
+    $1('[data-theme-set="light"]').click();
+    check('thème clair appliqué et mémorisé', document.documentElement.dataset.theme === 'light' && store.get('theme') === 'light'
+      && getComputedStyle(document.body).backgroundColor === 'rgb(244, 244, 247)', getComputedStyle(document.body).backgroundColor);
+    $1('[data-theme-set="dark"]').click();
+    check('retour au sombre', !document.documentElement.dataset.theme && getComputedStyle(document.body).backgroundColor === 'rgb(10, 10, 12)');
+
     check('aucune erreur JavaScript', !window.__errors?.length, (window.__errors || []).join(' | '));
   }
 

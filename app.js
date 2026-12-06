@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 82;                    // affichée dans le menu du compte
+const APP_VERSION = 83;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -2764,8 +2764,27 @@ $('#settingsBtn').addEventListener('click', () => {
   settingsDlg.focus(); // pas de cercle de focus sur la croix à l’ouverture
   pullLists().then(renderSyncInfo);
 });
+// Apparence : sombre (par défaut) ou clair, mémorisé sur l'appareil
+// (appliqué dès le chargement par un petit script dans <head>, sans éclair de l'autre thème)
+function setTheme(t) {
+  const light = t === 'light';
+  if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  $('meta[name="theme-color"]').content = light ? '#f4f4f7' : '#0a0a0c';
+  store.set('theme', light ? 'light' : 'dark');
+  renderThemeSeg();
+}
+function renderThemeSeg() {
+  const cur = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  document.querySelectorAll('[data-theme-set]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.themeSet === cur);
+    b.setAttribute('aria-pressed', b.dataset.themeSet === cur);
+  });
+}
+renderThemeSeg();
 settingsDlg.addEventListener('click', (e) => {
   if (e.target === settingsDlg || e.target.closest('[data-set-close]')) settingsDlg.close();
+  const th = e.target.closest('[data-theme-set]');
+  if (th) setTheme(th.dataset.themeSet);
 });
 
 // RGPD : télécharger toutes ses données (fichier JSON)
