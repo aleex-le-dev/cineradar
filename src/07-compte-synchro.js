@@ -160,14 +160,7 @@ function renderSyncInfo() {
     : `synchronisé il y a ${Math.round(s / 60)} min`;
   $('#syncInfo').textContent = `${when[0].toUpperCase() + when.slice(1)} · version ${APP_VERSION}`;
 }
-$('#syncBtn').addEventListener('click', async () => {
-  $('#syncBtn').disabled = true;
-  if (pushTimer || pushing) await flushLists();
-  await pullLists();
-  $('#syncBtn').disabled = false;
-  renderSyncInfo();
-  toast(syncedAt && Date.now() - syncedAt < 5000 ? 'Liste à jour' : 'Synchronisation impossible');
-});
+
 setInterval(() => { if (document.visibilityState === 'visible') pullLists(); }, 60000);
 
 function loadGoogle() {

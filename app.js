@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 80;                    // affichée dans le menu du compte
+const APP_VERSION = 81;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -2605,14 +2605,7 @@ function renderSyncInfo() {
     : `synchronisé il y a ${Math.round(s / 60)} min`;
   $('#syncInfo').textContent = `${when[0].toUpperCase() + when.slice(1)} · version ${APP_VERSION}`;
 }
-$('#syncBtn').addEventListener('click', async () => {
-  $('#syncBtn').disabled = true;
-  if (pushTimer || pushing) await flushLists();
-  await pullLists();
-  $('#syncBtn').disabled = false;
-  renderSyncInfo();
-  toast(syncedAt && Date.now() - syncedAt < 5000 ? 'Liste à jour' : 'Synchronisation impossible');
-});
+
 setInterval(() => { if (document.visibilityState === 'visible') pullLists(); }, 60000);
 
 function loadGoogle() {
