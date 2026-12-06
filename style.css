@@ -1741,3 +1741,5 @@ dialog.plats { width: min(92vw, 420px); margin: auto; }
 .status-toggle.big .st:hover { color: var(--text); }
 .status-toggle.big .st.on { background: var(--text); color: #0a0a0c; }
 .mine-row .status-toggle.big { flex: 1; }
+.deck-later { display: block; margin: 4px auto 0; padding: 8px 16px; font-size: 14px; color: var(--muted); }
+.deck-later:hover { color: var(--text); }

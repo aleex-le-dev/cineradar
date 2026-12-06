@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 55;                    // affichée dans le menu du compte
+const APP_VERSION = 56;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -402,28 +402,26 @@ function checkTrueStory(items, type = state.type) {
   }
 }
 
-// Sources des recommandations : seulement les titres « Déjà vu » (un titre « À voir » n'est pas encore un goût)
-const watched = (list) => list.filter((i) => i.status === 'seen'); // ni « À voir » ni « À classer »
+// Sources des recommandations : uniquement les titres vus ET aimés (ni « À voir », ni « Pas aimé », ni sans avis)
+const liked = (list) => list.filter((i) => i.status === 'seen' && likeOf(i) === 1);
 
 function computeReco() {
   const list = state.lists[state.type];
   const mine = new Set(list.map((i) => i.id)); // aucun titre de la liste n'est recommandé, « À voir » compris
   const map = new Map();
-  for (const it of watched(list)) {
+  for (const it of liked(list)) {
     const c = state.reco[k(it.id)];
-    // mon avis : pas aimé = ses recommandations ne comptent plus, aimé = elles comptent plus
-    const rw = LIKE_WEIGHT[likeOf(it)];
-    if (!c || !rw) continue;
+    if (!c) continue;
     c.items.forEach((r, pos) => {
       if (mine.has(r.id)) return;
       // TMDB classe ses recommandations par pertinence : la 1re compte 1, la dernière presque 0
-      const w = (1 - pos / c.items.length) * rw;
+      const w = 1 - pos / c.items.length;
       const e = map.get(r.id);
       if (e) { e.hits++; e.score += w; }
       else map.set(r.id, { ...r, hits: 1, score: w });
     });
   }
-  const taste = tasteProfile(watched(list));
+  const taste = tasteProfile(liked(list));
   return [...map.values()].filter((r) => r.votes >= MIN_VOTES && fitsTaste(r, taste)).sort(recoSort());
 }
 
@@ -432,7 +430,6 @@ function computeReco() {
 const likeOf = (i) => i.like || (i.rate ? (i.rate >= 3 ? 1 : -1) : 0);
 // titres vus sans avis : proposés à l'ouverture de l'appli (« Tu as des films à classer ! »)
 const needsLike = (i) => i.status === 'seen' && !likeOf(i);
-const LIKE_WEIGHT = { 1: 1.3, 0: 1, '-1': 0 }; // pas aimé : ses recommandations ne comptent plus
 // Tri des recommandations : par note, ou par recommandation (titres de la liste qui le proposent et rang TMDB)
 const byScore = (a, b) => b.score - a.score || byRating(a, b);
 const recoSort = () => (state.filters.sort === 'reco' ? byScore : byRating);
@@ -728,7 +725,7 @@ function renderNow() {
     setHTML(el.reco, `<div class="empty">${list.length
       ? (sel ? 'Aucun équivalent de la même catégorie pour ce titre.'
         : raw.length ? 'Aucun titre ne correspond à ces filtres.'
-          : !watched(fullList).length ? 'Les recommandations se basent sur tes titres « Déjà vu ». Classe au moins un titre en « Déjà vu ».'
+          : !liked(fullList).length ? 'Les recommandations se basent uniquement sur les titres que tu as aimés. Mets « Déjà vu » puis « J’ai aimé » sur au moins un titre.'
           : 'Pas encore de recommandations pour ces titres.')
       : 'Ajoute des films et séries que tu aimes avec la recherche en haut : tes recommandations apparaîtront ici.'}</div>`);
   }
@@ -1365,7 +1362,7 @@ const nextWait = () => waitCount(otherType(deck.type));
 
 // À l'ouverture du site (et au retour sur l'appli) : s'il reste des titres à classer, on y va directement
 function autoClassify() {
-  if (!deck.el.hidden || el.sheet.classList.contains('open') || document.querySelector('dialog[open]')
+  if (deck.later || !deck.el.hidden || el.sheet.classList.contains('open') || document.querySelector('dialog[open]')
     || !el.auth.hidden || !el.results.hidden) return;
   const t = waitCount(state.type) ? state.type : waitCount(otherType(state.type)) ? otherType(state.type) : null;
   if (t) openDeck(t);
@@ -1488,7 +1485,15 @@ function endDrag(e) {
 deck.stack.addEventListener('pointerup', endDrag);
 deck.stack.addEventListener('pointercancel', endDrag);
 
+// « Plus tard » : l'écran ne revient qu'à la prochaine ouverture de l'appli (le bandeau de Ma liste le rouvre)
+function deckLater() {
+  deck.later = true;
+  state.section = 'reco';
+  closeDeck();
+  window.scrollTo({ top: 0 });
+}
 deck.el.addEventListener('click', (e) => {
+  if (e.target.closest('[data-deck-later]')) return deckLater();
   if (e.target.closest('[data-deck-close]')) return closeDeck();
   if (e.target.closest('[data-deck-next]')) {
     const n = deck.done.filter((d) => d.status !== 'skip').length;
@@ -1625,7 +1630,7 @@ function closeLayer(name) {
   if (name === 'sheet') closeSheet();
   else if (name === 'search') { closeSearch(); el.q.blur(); }
   else if (name === 'home') goHome();
-  else if (name === 'deck') pushLayer('deck'); // classement obligatoire : on reste dessus
+  else if (name === 'deck') deckLater(); // geste « retour » : comme « Plus tard »
 }
 addEventListener('popstate', (e) => {
   const d = e.state?.crDepth ?? 0;
@@ -1831,7 +1836,7 @@ function topGenres(list, n = 3) {
 }
 
 async function loadUpcoming() {
-  const sig = ['movie', 'tv'].map((t) => topGenres(watched(state.lists[t])).join(',')).join('/');
+  const sig = ['movie', 'tv'].map((t) => topGenres(liked(state.lists[t])).join(',')).join('/');
   if (upcomingLoading || (upcoming && upcoming.sig === sig && Date.now() - upcoming.t < UPCOMING_TTL)) return;
   upcomingLoading = true;
   try {
@@ -1840,7 +1845,7 @@ async function loadUpcoming() {
     const to = iso(new Date(Date.now() + 150 * 86400000)); // 5 prochains mois
     const res = { t: Date.now(), sig, movie: [], tv: [] };
     for (const type of ['movie', 'tv']) {
-      const list = watched(state.lists[type]);
+      const list = liked(state.lists[type]);
       if (!list.length) continue;
       const mine = new Set(state.lists[type].map((i) => i.id));
       const params = type === 'movie'

@@ -238,7 +238,7 @@ function renderNow() {
     setHTML(el.reco, `<div class="empty">${list.length
       ? (sel ? 'Aucun équivalent de la même catégorie pour ce titre.'
         : raw.length ? 'Aucun titre ne correspond à ces filtres.'
-          : !watched(fullList).length ? 'Les recommandations se basent sur tes titres « Déjà vu ». Classe au moins un titre en « Déjà vu ».'
+          : !liked(fullList).length ? 'Les recommandations se basent uniquement sur les titres que tu as aimés. Mets « Déjà vu » puis « J’ai aimé » sur au moins un titre.'
           : 'Pas encore de recommandations pour ces titres.')
       : 'Ajoute des films et séries que tu aimes avec la recherche en haut : tes recommandations apparaîtront ici.'}</div>`);
   }

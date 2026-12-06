@@ -159,7 +159,7 @@ function topGenres(list, n = 3) {
 }
 
 async function loadUpcoming() {
-  const sig = ['movie', 'tv'].map((t) => topGenres(watched(state.lists[t])).join(',')).join('/');
+  const sig = ['movie', 'tv'].map((t) => topGenres(liked(state.lists[t])).join(',')).join('/');
   if (upcomingLoading || (upcoming && upcoming.sig === sig && Date.now() - upcoming.t < UPCOMING_TTL)) return;
   upcomingLoading = true;
   try {
@@ -168,7 +168,7 @@ async function loadUpcoming() {
     const to = iso(new Date(Date.now() + 150 * 86400000)); // 5 prochains mois
     const res = { t: Date.now(), sig, movie: [], tv: [] };
     for (const type of ['movie', 'tv']) {
-      const list = watched(state.lists[type]);
+      const list = liked(state.lists[type]);
       if (!list.length) continue;
       const mine = new Set(state.lists[type].map((i) => i.id));
       const params = type === 'movie'

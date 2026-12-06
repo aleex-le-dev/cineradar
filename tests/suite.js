@@ -127,8 +127,22 @@
     check('écran de classement ouvert', !deck.el.hidden && /à classer/.test($1('#deckTitle').textContent));
     deckDecide('todo');
     check('glisser à gauche : pas aimé', state.lists.movie[0].like === -1 && state.lists.movie[0].status === 'seen');
-    check('les recommandations d’un titre pas aimé ne comptent plus', LIKE_WEIGHT[likeOf(state.lists.movie[0])] === 0);
+    check('recommandations : seulement les titres aimés', !liked(state.lists.movie).length && liked(state.lists.tv).length === 1);
+    setType('movie'); renderNow();
+    check('rien d’aimé : aucune recommandation', !computeReco().length && /aimés/.test($1('#reco')?.textContent || el.reco.textContent));
+    setType('tv');
     check('tout classé : retour à l’accueil', deck.el.hidden && state.section === 'reco');
+    // « Plus tard » : l'écran ne revient pas tout seul
+    state.lists.tv.find((i) => i.id === 1399).like = 0;
+    await wait(400);
+    openDeck('tv');
+    $1('[data-deck-later]').click();
+    check('« Plus tard » ferme l’écran', deck.el.hidden);
+    autoClassify();
+    check('… et il ne revient pas avant la prochaine ouverture', deck.el.hidden);
+    deck.later = false;
+    state.lists.tv.find((i) => i.id === 1399).like = 1;
+    await wait(400);
     check('plus de filtre « À classer »', !$1('[data-lf="wait"]'));
 
     // --- geste « retour » : ferme la fiche sans quitter la page

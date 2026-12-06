@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 55;                    // affichée dans le menu du compte
+const APP_VERSION = 56;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -402,28 +402,26 @@ function checkTrueStory(items, type = state.type) {
   }
 }
 
-// Sources des recommandations : seulement les titres « Déjà vu » (un titre « À voir » n'est pas encore un goût)
-const watched = (list) => list.filter((i) => i.status === 'seen'); // ni « À voir » ni « À classer »
+// Sources des recommandations : uniquement les titres vus ET aimés (ni « À voir », ni « Pas aimé », ni sans avis)
+const liked = (list) => list.filter((i) => i.status === 'seen' && likeOf(i) === 1);
 
 function computeReco() {
   const list = state.lists[state.type];
   const mine = new Set(list.map((i) => i.id)); // aucun titre de la liste n'est recommandé, « À voir » compris
   const map = new Map();
-  for (const it of watched(list)) {
+  for (const it of liked(list)) {
     const c = state.reco[k(it.id)];
-    // mon avis : pas aimé = ses recommandations ne comptent plus, aimé = elles comptent plus
-    const rw = LIKE_WEIGHT[likeOf(it)];
-    if (!c || !rw) continue;
+    if (!c) continue;
     c.items.forEach((r, pos) => {
       if (mine.has(r.id)) return;
       // TMDB classe ses recommandations par pertinence : la 1re compte 1, la dernière presque 0
-      const w = (1 - pos / c.items.length) * rw;
+      const w = 1 - pos / c.items.length;
       const e = map.get(r.id);
       if (e) { e.hits++; e.score += w; }
       else map.set(r.id, { ...r, hits: 1, score: w });
     });
   }
-  const taste = tasteProfile(watched(list));
+  const taste = tasteProfile(liked(list));
   return [...map.values()].filter((r) => r.votes >= MIN_VOTES && fitsTaste(r, taste)).sort(recoSort());
 }
 
@@ -432,7 +430,6 @@ function computeReco() {
 const likeOf = (i) => i.like || (i.rate ? (i.rate >= 3 ? 1 : -1) : 0);
 // titres vus sans avis : proposés à l'ouverture de l'appli (« Tu as des films à classer ! »)
 const needsLike = (i) => i.status === 'seen' && !likeOf(i);
-const LIKE_WEIGHT = { 1: 1.3, 0: 1, '-1': 0 }; // pas aimé : ses recommandations ne comptent plus
 // Tri des recommandations : par note, ou par recommandation (titres de la liste qui le proposent et rang TMDB)
 const byScore = (a, b) => b.score - a.score || byRating(a, b);
 const recoSort = () => (state.filters.sort === 'reco' ? byScore : byRating);

@@ -179,7 +179,7 @@ const nextWait = () => waitCount(otherType(deck.type));
 
 // À l'ouverture du site (et au retour sur l'appli) : s'il reste des titres à classer, on y va directement
 function autoClassify() {
-  if (!deck.el.hidden || el.sheet.classList.contains('open') || document.querySelector('dialog[open]')
+  if (deck.later || !deck.el.hidden || el.sheet.classList.contains('open') || document.querySelector('dialog[open]')
     || !el.auth.hidden || !el.results.hidden) return;
   const t = waitCount(state.type) ? state.type : waitCount(otherType(state.type)) ? otherType(state.type) : null;
   if (t) openDeck(t);
@@ -302,7 +302,15 @@ function endDrag(e) {
 deck.stack.addEventListener('pointerup', endDrag);
 deck.stack.addEventListener('pointercancel', endDrag);
 
+// « Plus tard » : l'écran ne revient qu'à la prochaine ouverture de l'appli (le bandeau de Ma liste le rouvre)
+function deckLater() {
+  deck.later = true;
+  state.section = 'reco';
+  closeDeck();
+  window.scrollTo({ top: 0 });
+}
 deck.el.addEventListener('click', (e) => {
+  if (e.target.closest('[data-deck-later]')) return deckLater();
   if (e.target.closest('[data-deck-close]')) return closeDeck();
   if (e.target.closest('[data-deck-next]')) {
     const n = deck.done.filter((d) => d.status !== 'skip').length;
@@ -439,7 +447,7 @@ function closeLayer(name) {
   if (name === 'sheet') closeSheet();
   else if (name === 'search') { closeSearch(); el.q.blur(); }
   else if (name === 'home') goHome();
-  else if (name === 'deck') pushLayer('deck'); // classement obligatoire : on reste dessus
+  else if (name === 'deck') deckLater(); // geste « retour » : comme « Plus tard »
 }
 addEventListener('popstate', (e) => {
   const d = e.state?.crDepth ?? 0;
