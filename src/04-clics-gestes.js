@@ -263,12 +263,20 @@ function deckDecide(status) {
     saveLists();
   }
   renderDeck();
+  setTimeout(() => deckFill(0, 0), 120); // carte suivante : boutons vides
+}
+
+// Remplissage des boutons pendant le glissement : droite = « J'ai aimé », gauche = « Pas aimé »
+function deckFill(seen, todo) {
+  deck.el.style.setProperty('--fill-seen', seen);
+  deck.el.style.setProperty('--fill-todo', todo);
 }
 
 // Envoie la carte hors de l'écran (animation), puis classe
 function deckFling(status, card = deck.stack.querySelector('.deck-card.front')) {
   if (!card || card.classList.contains('gone')) return;
   const dir = status === 'seen' ? 1 : status === 'todo' ? -1 : 0;
+  deckFill(dir > 0 ? 1 : 0, dir < 0 ? 1 : 0); // le bouton choisi se remplit entièrement
   card.classList.add('gone', 'show-' + status);
   card.style.transition = 'transform .32s var(--ease), opacity .32s';
   card.style.transform = dir
@@ -297,6 +305,7 @@ deck.stack.addEventListener('pointermove', (e) => {
   const p = Math.min(1, Math.abs(dx) / 110);
   card.style.setProperty('--seen', dx > 0 ? p : 0);
   card.style.setProperty('--todo', dx < 0 ? p : 0);
+  deckFill(dx > 0 ? p : 0, dx < 0 ? p : 0);
 });
 function endDrag(e) {
   if (!drag || e.pointerId !== drag.id) return;
@@ -313,6 +322,7 @@ function endDrag(e) {
   card.style.transform = '';
   card.style.setProperty('--seen', 0);
   card.style.setProperty('--todo', 0);
+  deckFill(0, 0);
 }
 deck.stack.addEventListener('pointerup', endDrag);
 deck.stack.addEventListener('pointercancel', endDrag);

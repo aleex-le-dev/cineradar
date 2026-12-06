@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 67;                    // affichée dans le menu du compte
+const APP_VERSION = 68;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -1447,12 +1447,20 @@ function deckDecide(status) {
     saveLists();
   }
   renderDeck();
+  setTimeout(() => deckFill(0, 0), 120); // carte suivante : boutons vides
+}
+
+// Remplissage des boutons pendant le glissement : droite = « J'ai aimé », gauche = « Pas aimé »
+function deckFill(seen, todo) {
+  deck.el.style.setProperty('--fill-seen', seen);
+  deck.el.style.setProperty('--fill-todo', todo);
 }
 
 // Envoie la carte hors de l'écran (animation), puis classe
 function deckFling(status, card = deck.stack.querySelector('.deck-card.front')) {
   if (!card || card.classList.contains('gone')) return;
   const dir = status === 'seen' ? 1 : status === 'todo' ? -1 : 0;
+  deckFill(dir > 0 ? 1 : 0, dir < 0 ? 1 : 0); // le bouton choisi se remplit entièrement
   card.classList.add('gone', 'show-' + status);
   card.style.transition = 'transform .32s var(--ease), opacity .32s';
   card.style.transform = dir
@@ -1481,6 +1489,7 @@ deck.stack.addEventListener('pointermove', (e) => {
   const p = Math.min(1, Math.abs(dx) / 110);
   card.style.setProperty('--seen', dx > 0 ? p : 0);
   card.style.setProperty('--todo', dx < 0 ? p : 0);
+  deckFill(dx > 0 ? p : 0, dx < 0 ? p : 0);
 });
 function endDrag(e) {
   if (!drag || e.pointerId !== drag.id) return;
@@ -1497,6 +1506,7 @@ function endDrag(e) {
   card.style.transform = '';
   card.style.setProperty('--seen', 0);
   card.style.setProperty('--todo', 0);
+  deckFill(0, 0);
 }
 deck.stack.addEventListener('pointerup', endDrag);
 deck.stack.addEventListener('pointercancel', endDrag);
@@ -1810,7 +1820,7 @@ function agendaRow(e) {
   const soon = d && (d - today0()) / 86400000 <= 7;
   const p = e.item.poster;
   return `
-    <div class="ag-row ${soon ? 'soon' : ''}" data-open="${e.item.id}" data-type="${e.type}" role="button" tabindex="0">
+    <div class="ag-row ${soon ? 'soon' : ''} ${!e.foryou && likeOf(e.item) === 1 ? 'liked' : ''}" data-open="${e.item.id}" data-type="${e.type}" role="button" tabindex="0">
       <div class="ag-date">${d ? `<b>${d.getDate()}</b><span>${DAY_FMT.format(d).replace('.', '')}</span>` : '<b>?</b>'}</div>
       ${p ? `<img class="ag-thumb" src="${IMG}w92${p}" srcset="${IMG}w92${p} 1x, ${IMG}w154${p} 2x" width="46" height="69" alt="" loading="lazy" decoding="async">` : '<div class="ag-thumb"></div>'}
       <div class="ag-meta">

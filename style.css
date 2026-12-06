@@ -1099,11 +1099,13 @@ button, a, label, .card { touch-action: manipulation; }
 }
 .ag-row:hover { background: var(--surface-2); }
 .ag-row:active { transform: scale(.99); }
-.ag-row.soon { border-color: #ff4d5a55; background: linear-gradient(90deg, #ff4d5a14, var(--surface) 60%); }
+.ag-row.soon { border-color: #ffc94d40; background: linear-gradient(90deg, #ffc94d12, var(--surface) 60%); }
+/* titres aimés : encadrés en rouge, mis en avant */
+.ag-row.liked { border: 2px solid var(--accent); padding: 9px 11px 9px 7px; }
 .ag-date { width: 40px; flex-shrink: 0; text-align: center; line-height: 1.1; }
 .ag-date b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
 .ag-date span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.ag-row.soon .ag-date b { color: var(--accent); }
+.ag-row.soon .ag-date b { color: var(--gold); }
 .ag-thumb { width: 46px; height: 69px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
 .ag-meta { min-width: 0; flex: 1; display: grid; gap: 4px; }
 .ag-title { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1437,11 +1439,15 @@ dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }
 .deck-btn svg { flex-shrink: 0; }
 .deck-btn:active { transform: scale(.96); }
 .deck-btn:disabled { opacity: .3; }
-/* mêmes couleurs que l'interrupteur « À voir | Déjà vu » : sombre / blanc, sans ombre */
-.deck-btn.todo { color: var(--text); background: var(--surface-2); border-color: var(--line); }
-.deck-btn.todo:hover { background: #2a2a33; }
-.deck-btn.seen { color: #0a0a0c; background: var(--text); border-color: var(--text); }
-.deck-btn.seen:hover { background: #fff; }
+/* sombres au repos ; pendant le glissement, le bouton du côté choisi se remplit de blanc */
+.deck-btn {
+  --p: 0;
+  color: color-mix(in srgb, #0a0a0c calc(var(--p) * 100%), var(--text));
+  border-color: var(--line);
+}
+.deck-btn.seen { --p: var(--fill-seen, 0); background: linear-gradient(90deg, var(--text) calc(var(--p) * 100%), var(--surface-2) calc(var(--p) * 100%)); }
+.deck-btn.todo { --p: var(--fill-todo, 0); background: linear-gradient(270deg, var(--text) calc(var(--p) * 100%), var(--surface-2) calc(var(--p) * 100%)); }
+@media (hover: hover) { .deck-btn:hover { border-color: #ffffff40; } }
 .deck-btn.skip { font-size: 13px; color: var(--muted); }
 
 .deck-end {

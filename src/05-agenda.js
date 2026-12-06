@@ -124,7 +124,7 @@ function agendaRow(e) {
   const soon = d && (d - today0()) / 86400000 <= 7;
   const p = e.item.poster;
   return `
-    <div class="ag-row ${soon ? 'soon' : ''}" data-open="${e.item.id}" data-type="${e.type}" role="button" tabindex="0">
+    <div class="ag-row ${soon ? 'soon' : ''} ${!e.foryou && likeOf(e.item) === 1 ? 'liked' : ''}" data-open="${e.item.id}" data-type="${e.type}" role="button" tabindex="0">
       <div class="ag-date">${d ? `<b>${d.getDate()}</b><span>${DAY_FMT.format(d).replace('.', '')}</span>` : '<b>?</b>'}</div>
       ${p ? `<img class="ag-thumb" src="${IMG}w92${p}" srcset="${IMG}w92${p} 1x, ${IMG}w154${p} 2x" width="46" height="69" alt="" loading="lazy" decoding="async">` : '<div class="ag-thumb"></div>'}
       <div class="ag-meta">
