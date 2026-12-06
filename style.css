@@ -1222,9 +1222,10 @@ button, a, label, .card { touch-action: manipulation; }
 .status-toggle, .status-toggle .st { white-space: nowrap; }
 /* mobile : affiches plus grandes (2 par ligne), interrupteur plus facile à toucher */
 @media (max-width: 599px) {
-  .tile .status-toggle { bottom: 7px; padding: 3px; }
-  .tile .status-toggle .st { height: 30px; padding: 0 12px; font-size: 13px; }
-  .tile .prog-badge { bottom: 50px; font-size: 12px; }
+  /* toute la largeur de l'affiche, deux grosses moitiés faciles à toucher */
+  .tile .status-toggle { left: 6px; right: 6px; bottom: 6px; transform: none; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; }
+  .tile .status-toggle .st { height: 40px; padding: 0 4px; font-size: 15px; }
+  .tile .prog-badge { bottom: 60px; font-size: 12.5px; }
 }
 
 /* ---------- Fenêtre de confirmation ---------- */
