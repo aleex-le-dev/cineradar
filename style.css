@@ -1941,6 +1941,15 @@ dialog.plats:focus { outline: none; }
   }
   .tab { padding: 9px 20px; }
   body { padding-bottom: 40px; }
+  /* en défilant : la recherche reste collée juste sous la barre (plus de chevauchement),
+     sur un bandeau plein qui cache les affiches qui passent derrière */
+  body::before {
+    content: ''; position: fixed; top: 0; left: 0; right: 0; z-index: 19; pointer-events: none;
+    height: calc(64px + env(safe-area-inset-top)); background: var(--bg);
+  }
+  .top { position: relative; z-index: 31; }   /* logo et avatar au-dessus du bandeau */
+  .search-wrap { top: calc(56px + env(safe-area-inset-top)); }
+  body.locked::before { display: none; }
 }
 .fr-hint { margin-bottom: 14px; font-size: 13.5px; line-height: 1.5; }
 .fr-hint b { color: var(--text); }
