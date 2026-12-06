@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="stylesheet" href="style.css?v=81">
+  <link rel="stylesheet" href="style.css?v=82">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -369,12 +369,6 @@
       <div class="set-row"><span class="set-l">Pseudo<small id="setPseudo"></small></span><button id="pseudoBtn" class="set-act">Choisir</button></div>
     </div>
 
-    <h4 class="set-h">Synchronisation</h4>
-    <div class="set-card">
-      <div class="set-row"><span class="set-l">Ma liste<small id="syncInfo"></small></span><span class="set-auto">Automatique</span></div>
-      <div class="set-row" id="cronRow" hidden><span class="set-l">Rappels de sortie<small id="cronInfo" class="cron-info"></small></span></div>
-    </div>
-
     <h4 class="set-h">Mes données</h4>
     <div class="set-card">
       <button id="importBtn" class="set-row set-link">Importer mon historique Netflix (CSV)<span aria-hidden="true">›</span></button>
@@ -389,6 +383,7 @@
       <button class="set-row set-link danger" data-clear="tv">Vider ma liste de séries</button>
       <button id="deleteBtn" class="set-row set-link danger">Supprimer mon compte</button>
     </div>
+    <p class="set-foot"><span id="cronRow" hidden><span id="cronInfo" class="cron-info"></span><br></span><span id="appVersion"></span></p>
   </dialog>
 
   <dialog id="pseudoDialog" class="pseudo">
@@ -407,6 +402,6 @@
   <div id="toast" class="toast" role="status"></div>
 
   <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=81"></script>
+  <script src="app.js?v=82"></script>
 </body>
 </html>

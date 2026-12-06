@@ -197,7 +197,7 @@
     // --- amis : pseudo puis liste d'amis et leurs titres aimés
     check('paramètres : « Choisir » sans pseudo', $1('#pseudoBtn').textContent === 'Choisir');
     $1('#settingsBtn').click();
-    check('paramètres ouverts, menu fermé', $1('#settingsDialog').open && el.userMenu.hidden && /version/.test($1('#syncInfo').textContent), $1('#syncInfo').textContent);
+    check('paramètres ouverts, menu fermé', $1('#settingsDialog').open && el.userMenu.hidden && /version \d+/.test($1('#appVersion').textContent) && !$1('#syncInfo'), $1('#appVersion').textContent);
     $1('[data-set-close]').click();
     check('paramètres fermés', !$1('#settingsDialog').open);
     openPseudo(true);

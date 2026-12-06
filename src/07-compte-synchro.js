@@ -151,14 +151,9 @@ window.addEventListener('focus', () => pullLists());
 // page restaurée depuis la mémoire du navigateur (retour arrière, onglet rouvert sur mobile)
 window.addEventListener('pageshow', (e) => { if (e.persisted) pullLists(); });
 
-// Menu du compte : version et dernière synchronisation
+// Paramètres : version de l'appli, en petit tout en bas (la synchro est automatique)
 function renderSyncInfo() {
-  const s = syncedAt ? Math.round((Date.now() - syncedAt) / 1000) : null;
-  const when = s === null ? 'pas encore synchronisé'
-    : s < 10 ? "synchronisé à l'instant"
-    : s < 60 ? `synchronisé il y a ${s} s`
-    : `synchronisé il y a ${Math.round(s / 60)} min`;
-  $('#syncInfo').textContent = `${when[0].toUpperCase() + when.slice(1)} · version ${APP_VERSION}`;
+  $('#appVersion').textContent = `CinéRadar · version ${APP_VERSION}`;
 }
 
 setInterval(() => { if (document.visibilityState === 'visible') pullLists(); }, 60000);
