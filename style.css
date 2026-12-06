@@ -1408,8 +1408,8 @@ dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }
   background: #0007;
   pointer-events: none;
 }
-.stamp.seen { left: 20px; color: #4ade80; transform: rotate(-14deg); opacity: var(--seen); }
-.stamp.todo { right: 20px; color: var(--accent); transform: rotate(14deg); opacity: var(--todo); }
+.stamp.seen { left: 20px; color: #fff; transform: rotate(-14deg); opacity: var(--seen); }
+.stamp.todo { right: 20px; color: #fff; transform: rotate(14deg); opacity: var(--todo); }
 .deck-card.show-seen .stamp.seen, .deck-card.show-todo .stamp.todo { opacity: 1; }
 
 .deck-actions {
@@ -1437,11 +1437,11 @@ dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }
 .deck-btn svg { flex-shrink: 0; }
 .deck-btn:active { transform: scale(.96); }
 .deck-btn:disabled { opacity: .3; }
-/* pas aimé : rouge discret ; j'ai aimé : vert */
-.deck-btn.todo { color: #ff7a8f; background: #ff4d6d17; border-color: #ff4d6d3d; }
-.deck-btn.todo:hover { background: #ff4d6d26; border-color: #ff4d6d66; }
-.deck-btn.seen { color: #0a0a0c; background: #4ade80; border-color: #4ade80; box-shadow: 0 8px 22px #4ade8033; }
-.deck-btn.seen:hover { background: #5fe590; }
+/* mêmes couleurs que l'interrupteur « À voir | Déjà vu » : sombre / blanc, sans ombre */
+.deck-btn.todo { color: var(--text); background: var(--surface-2); border-color: var(--line); }
+.deck-btn.todo:hover { background: #2a2a33; }
+.deck-btn.seen { color: #0a0a0c; background: var(--text); border-color: var(--text); }
+.deck-btn.seen:hover { background: #fff; }
 .deck-btn.skip { font-size: 13px; color: var(--muted); }
 
 .deck-end {
@@ -1756,8 +1756,8 @@ dialog.plats { width: min(92vw, 420px); margin: auto; }
 .status-toggle.big .st.on { background: var(--text); color: #0a0a0c; }
 .mine-row .status-toggle.big { flex: 1; }
 .deck-later {
-  display: block; margin: 10px auto 0; padding: 9px 18px; border-radius: 999px;
-  font-size: 14px; font-weight: 600; color: var(--muted); border: 1px solid var(--line);
+  display: block; flex-shrink: 0; margin: 0 auto 12px; padding: 9px 18px; border-radius: 999px;
+  font-size: 14px; font-weight: 600; color: var(--muted); background: transparent; border: 1px solid var(--line);
   transition: color .2s, border-color .2s, background .2s;
 }
 .deck-later:hover { color: var(--text); border-color: #ffffff33; background: #ffffff08; }
