@@ -133,12 +133,28 @@
     check('rien d’aimé : aucune recommandation', !computeReco().length && /aimés/.test($1('#reco')?.textContent || el.reco.textContent));
     setType('tv');
     check('tout classé : retour à l’accueil', deck.el.hidden && state.section === 'reco');
+    // « Retour » : plusieurs choix annulés, les cartes reviennent
+    state.lists.movie[0].like = 0; tv(1399).like = 0;
+    await wait(400);
+    openDeck('movie');
+    deckDecide('seen');                 // Inception : aimé, puis enchaîne sur les séries
+    deckDecide('todo');                 // Game of Thrones : pas aimé (fin : écran fermé)
+    check('après 2 choix', state.lists.movie[0].like === 1 && tv(1399).like === -1);
+    check('écran fermé à la fin', deck.el.hidden);
+    deckReopenUndo();                   // « Retour » du message de fin
+    check('« Retour » du message de fin rouvre l’écran', !deck.el.hidden);
+    check('1er retour : Game of Thrones revient sans avis', tv(1399).like === 0 && deck.queue[0] === 1399);
+    deckUndo();
+    check('2e retour : Inception revient (films)', state.lists.movie[0].like === 0 && deck.type === 'movie' && deck.queue[0] === 27205);
+    deckDecide('seen'); deckDecide('seen');
+    await wait(400);
     // « Finalement, je ne l'ai pas vu » : le titre repart dans « À voir »
     state.lists.tv.find((i) => i.id === 1399).like = 0;
     await wait(400);
     openDeck('tv');
     $1('[data-deck="notseen"]').click();
     await wait(600);
+    check('« Retour » disponible après un choix', !$1('#deckUndo').hidden || deck.el.hidden);
     check('« pas vu » : le titre passe en « À voir »', tv(1399).status === 'todo' && deck.el.hidden);
     tv(1399).status = 'seen'; tv(1399).like = 1;
     await wait(400);

@@ -141,7 +141,8 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 
 // ---------- Classer en glissant : titres « Déjà vu », droite = J'ai aimé, gauche = Je n'ai pas aimé ----------
 // (les directions gardent leurs noms internes : seen = droite, todo = gauche)
-const deck = { type: 'movie', queue: [], done: [], el: $('#deck'), stack: $('#deckStack') };
+// history : tous les choix depuis l'ouverture (films et séries), pour « Retour » autant de fois qu'on veut
+const deck = { type: 'movie', queue: [], done: [], history: [], el: $('#deck'), stack: $('#deckStack') };
 
 function openDeck(type = state.type) {
   if (state.view !== 'list' || state.type !== type) { state.view = 'list'; setType(type); }
@@ -149,6 +150,7 @@ function openDeck(type = state.type) {
   deck.queue = state.lists[type].filter(needsLike).sort(byRating).map((i) => i.id);
   deck.done = [];
   if (!deck.queue.length) return;
+  if (deck.el.hidden) deck.history = []; // nouvelle ouverture (pas l'enchaînement films → séries)
   closeSheet();
   window.scrollTo({ top: 0 });
   deck.el.hidden = false;
@@ -182,7 +184,8 @@ function closeDeck() {
   dropLayer('deck');
   const n = deck.done.filter((d) => d.status !== 'skip').length + (deck.carried || 0);
   deck.carried = 0;
-  if (n) toast(`${n} titre${n > 1 ? 's' : ''} classé${n > 1 ? 's' : ''}`);
+  // « Retour » aussi après le dernier titre (l'écran vient de se fermer)
+  if (n) toast(`${n} titre${n > 1 ? 's' : ''} classé${n > 1 ? 's' : ''}`, deck.history.length ? { label: 'Retour', run: deckReopenUndo } : null);
   render();
 }
 
@@ -222,6 +225,7 @@ function renderDeck() {
   const total = deck.queue.length + deck.done.length;
   const what = deck.type === 'tv' ? 'séries' : 'films';
   $('#deckTitle').textContent = deck.queue.length ? `Tu as des ${what} à classer !` : '';
+  $('#deckUndo').hidden = !deck.history.length;
   $('#deckCount').textContent = deck.queue.length ? `Tu as aimé ? · ${deck.done.length + 1} / ${total}` : '';
   deck.el.querySelector('.deck-actions').hidden = !deck.queue.length;
   if (!deck.queue.length) {
@@ -255,6 +259,7 @@ function deckDecide(status) {
   const item = deckItem(id);
   if (!item) return renderDeck();
   deck.done.push({ id, status });
+  deck.history.push({ id, type: deck.type, status: item.status, like: item.like || 0, rate: item.rate || 0 });
   if (status !== 'skip') {
     // droite : j'ai aimé ; gauche : je n'ai pas aimé ; « pas vu » : il repart dans « À voir »
     if (status === 'notseen') item.status = 'todo';
@@ -264,6 +269,43 @@ function deckDecide(status) {
   }
   renderDeck();
   setTimeout(() => deckFill(0, 0), 120); // carte suivante : boutons vides
+}
+
+// « Retour » : annule le dernier choix (autant de fois qu'il y a eu de choix) et remet la carte devant
+function deckUndo() {
+  const h = deck.history.pop();
+  if (!h) return;
+  const item = state.lists[h.type].find((i) => i.id === h.id);
+  if (!item) return renderDeck();
+  item.status = h.status;
+  item.like = h.like;
+  item.rate = h.rate;
+  item.u = stamp();
+  saveLists();
+  if (h.type !== deck.type) {
+    // choix fait sur l'autre catégorie (films ↔ séries) : on y revient
+    deck.type = h.type;
+    if (state.type !== h.type) setType(h.type);
+    deck.queue = state.lists[h.type].filter((i) => needsLike(i) && i.id !== h.id).sort(byRating).map((i) => i.id);
+    deck.done = [];
+  } else {
+    deck.done.pop();
+  }
+  deck.queue.unshift(h.id);
+  deckFill(0, 0);
+  renderDeck();
+}
+
+// rouvre l'écran de classement sur le dernier titre classé
+function deckReopenUndo() {
+  if (!deck.history.length || !deck.el.hidden) return;
+  closeSheet();
+  state.view = 'list';
+  deck.el.hidden = false;
+  document.body.classList.add('deck-open');
+  pushLayer('deck');
+  placeDeck();
+  deckUndo();
 }
 
 // Remplissage des boutons pendant le glissement : droite = « J'ai aimé », gauche = « Pas aimé »
@@ -328,6 +370,7 @@ deck.stack.addEventListener('pointerup', endDrag);
 deck.stack.addEventListener('pointercancel', endDrag);
 
 deck.el.addEventListener('click', (e) => {
+  if (e.target.closest('[data-deck-undo]')) return deckUndo();
   if (e.target.closest('[data-deck-close]')) return closeDeck();
   if (e.target.closest('[data-deck-next]')) {
     const n = deck.done.filter((d) => d.status !== 'skip').length;
