@@ -1,5 +1,10 @@
 // ---------- Clics (délégation) ----------
+// pouces ouverts (mobile) : toucher n'importe où ailleurs les referme
+document.addEventListener('click', (e) => {
+  if (quickOpen && !e.target.closest?.('.ql-open')) closeQuickLike();
+}, true);
 document.querySelector('main').addEventListener('click', (e) => {
+
   if (e.target.closest('[data-import]')) return openImport();
 
   // Agenda : filtre et export calendrier
@@ -410,6 +415,16 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Enter') { const c = deck.stack.querySelector('.deck-card.front'); if (c) openSheet(deckItem(+c.dataset.id), deck.type); }
 }, true);
 $('#classifyBanner').addEventListener('click', () => openDeck());
+
+// Clavier : Entrée ou Espace sur un faux bouton (<span role="button">, <div role="button">) = clic
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const t = e.target;
+  if (!(t instanceof HTMLElement) || t.tagName === 'BUTTON' || t.getAttribute('role') !== 'button') return;
+  e.preventDefault();
+  e.stopPropagation();
+  t.click();
+});
 
 // ---------- Glisser pour changer d'onglet : Films ⇄ Séries ⇄ Agenda ----------
 const VIEWS = ['movie', 'tv', 'friends', 'agenda'];

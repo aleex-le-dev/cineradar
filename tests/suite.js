@@ -198,7 +198,20 @@
         $1('#reco [data-status="seen"][data-id="902"]').click(); renderNow();
         $1('#reco .ql-open [data-quick-like="-1"]').click(); renderNow();
         state.lists.tv = state.lists.tv.filter((i) => i.id !== 902); renderNow();
+        $1('#reco [data-status="seen"][data-id="902"]').click(); renderNow();
+        check('mobile : « Déjà vu » prend toute la largeur, avec « Vu »', getComputedStyle($1('#reco [data-status="todo"][data-id="902"]')).display === 'none' && $1('#reco .ql-open [data-quick-like="0"]')?.offsetWidth > 0);
+        $1('#reco .ql-open [data-quick-like="0"]').click(); renderNow();
+        check('mobile : « Vu » = déjà vu sans avis, en un toucher', tv(902)?.status === 'seen' && !likeOf(tv(902)));
+        state.lists.tv = state.lists.tv.filter((i) => i.id !== 902); renderNow();
+        $1('#reco [data-status="seen"][data-id="902"]').click(); renderNow();
+        document.body.click(); renderNow();
+        check('mobile : toucher ailleurs referme les pouces', !$1('#reco .ql-open'));
         window.matchMedia = realMM;
+        const todoBtn = $1('#reco [data-status="todo"][data-id="902"]');
+        todoBtn.focus();
+        todoBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        check('clavier : Entrée sur « À voir »', todoBtn.tabIndex === 0 && tv(902)?.status === 'todo');
+        state.lists.tv = state.lists.tv.filter((i) => i.id !== 902); renderNow();
       }
       check('tri par année : plus récents d’abord', ids().join() === '902,903,901', ids().join());
       check('curseur Années : bornes des recommandations', $1('#yrFrom').min === '1995' && $1('#yrTo').max === String(new Date().getFullYear()) && $1('#yrText').textContent === 'Toutes' && state.filters.yFrom === 0);

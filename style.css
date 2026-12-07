@@ -1286,9 +1286,15 @@ button, a, label, .card { touch-action: manipulation; }
 .ql.on { background: var(--accent); color: #fff; }
 /* état final posé en dur (l'animation n'est qu'un effet : sans elle, le texte doit quand même disparaître) */
 .st.ql-open .st-txt { opacity: 0; transform: translateY(-80%) scale(.85); animation: ql-out .2s; }
+.st-like .ql[data-quick-like="0"] { display: none; }
+/* mobile : « Déjà vu » prend toute la largeur : 👍 · Vu (sans avis) · 👎 */
+.status-toggle:has(.ql-open) .st[data-status="todo"] { display: none; }
+.st.ql-open { grid-column: 1 / -1; }
 .st.ql-open .st-like {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px;
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-evenly; gap: 6px;
 }
+.st.ql-open .ql { max-width: 64px; }
+.st.ql-open .ql[data-quick-like="0"] { display: grid; font-size: .9em; font-weight: 700; }
 .st.ql-open .ql { animation: ql-pop .3s cubic-bezier(.3,1.5,.5,1) both; }
 .st.ql-open .ql + .ql { animation-delay: .05s; }
 .st.ql-open .ql svg { width: 19px; height: 19px; }
@@ -1305,14 +1311,18 @@ button, a, label, .card { touch-action: manipulation; }
     transition: opacity .16s, transform .26s cubic-bezier(.3,1.5,.5,1), background .12s;
   }
   .ql + .ql { transition-delay: 0s, .04s, 0s; }
-  .st[data-status="seen"]:hover .st-txt { opacity: 0; transform: translateY(-80%) scale(.85); filter: blur(2px); }
-  .st[data-status="seen"]:hover .st-like { pointer-events: auto; }
-  .st[data-status="seen"]:hover .ql, .st.ql-open .ql { opacity: 1; transform: none; }
+  .st[data-status="seen"]:is(:hover, :focus-within) .st-txt { opacity: 0; transform: translateY(-80%) scale(.85); filter: blur(2px); }
+  .st[data-status="seen"]:is(:hover, :focus-within) .st-like { pointer-events: auto; }
+  .st[data-status="seen"]:is(:hover, :focus-within) .ql, .st.ql-open .ql { opacity: 1; transform: none; }
   .st.ql-open .st-like { pointer-events: auto; }
   .ql:hover { background: #ffffff26; }
   .st.on .ql:hover { background: #0000001f; }
   .st.on .ql.on:hover, .ql.on:hover { background: var(--accent); filter: brightness(1.1); }
 }
+
+/* clavier : contour visible sur les faux boutons (À voir / Déjà vu, pouces, retirer…) */
+[role="button"][tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ql:focus-visible { outline-offset: -2px; }
 
 /* ---------- Fenêtre de confirmation ---------- */
 dialog.confirm { width: min(92vw, 380px); margin: auto; }

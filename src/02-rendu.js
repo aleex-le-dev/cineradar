@@ -39,8 +39,8 @@ function tile(item, mode, selected = false) {
   const st = item.status;
   const waiting = mode === 'list' && st === 'wait';
   const act = mode === 'list'
-    ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
-      + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
+    ? `<span class="act remove" data-remove="${item.id}" role="button" tabindex="0" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
+      + (selected ? `<span class="fiche" data-open="${item.id}" role="button" tabindex="0">Fiche</span>` : '')
       // classement rapide : interrupteur « À voir | Déjà vu » (mêmes mots et même ordre que les filtres)
       + statusSwitch(item, state.type)
       // (plus de badge « N » pour les titres importés de Netflix : on le prenait pour « disponible sur Netflix »)

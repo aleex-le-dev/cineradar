@@ -133,9 +133,9 @@ function agendaRow(e) {
         <div class="ag-sub">${[e.type === 'tv' ? 'Série' : 'Film', e.foryou && e.item.vote ? `★ ${e.item.vote.toFixed(1)}` : '', e.net, e.date ? relDay(e.date) : 'date à confirmer'].filter(Boolean).map(esc).join(' · ')}</div>
       </div>
       ${e.date ? (state.cal.has(calKey(e))
-        ? `<span class="ag-cal done" data-gcal="${k(e.item.id, e.type)}" role="button" aria-label="Déjà dans Google Agenda" title="Déjà dans Google Agenda">${ICON.calDone}</span>`
-        : `<span class="ag-cal" data-gcal="${k(e.item.id, e.type)}" role="button" aria-label="Ajouter à Google Agenda" title="Ajouter à Google Agenda">${ICON.cal}</span>`) : ''}
-      ${e.foryou ? `<span class="ag-add" data-add="${e.item.id}" data-type="${e.type}" role="button" aria-label="Ajouter à ma liste">${ICON.plus}</span>` : ''}
+        ? `<span class="ag-cal done" data-gcal="${k(e.item.id, e.type)}" role="button" tabindex="0" aria-label="Déjà dans Google Agenda" title="Déjà dans Google Agenda">${ICON.calDone}</span>`
+        : `<span class="ag-cal" data-gcal="${k(e.item.id, e.type)}" role="button" tabindex="0" aria-label="Ajouter à Google Agenda" title="Ajouter à Google Agenda">${ICON.cal}</span>`) : ''}
+      ${e.foryou ? `<span class="ag-add" data-add="${e.item.id}" data-type="${e.type}" role="button" tabindex="0" aria-label="Ajouter à ma liste">${ICON.plus}</span>` : ''}
     </div>`;
 }
 

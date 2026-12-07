@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 95;                    // affichée dans le menu du compte
+const APP_VERSION = 96;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -234,13 +234,13 @@ function add(item, type = state.type, { silent = false } = {}) {
 // ou change son classement s'il est dans la liste
 function statusSwitch(item, type, extra = '') {
   const st = state.lists[type].find((i) => i.id === item.id)?.status;
-  const b = (status, label, cls = '') => `<span class="st ${st === status ? 'on' : ''}${cls}" data-status="${status}" data-id="${item.id}" data-type="${type}" role="button" aria-pressed="${st === status}">${label}</span>`;
+  const b = (status, label, cls = '') => `<span class="st ${st === status ? 'on' : ''}${cls}" data-status="${status}" data-id="${item.id}" data-type="${type}" role="button" tabindex="0" aria-pressed="${st === status}">${label}</span>`;
   // sur ordinateur, au survol de « Déjà vu » : j'ai aimé / pas aimé, pour classer en un clic
   const lk = likeOf(state.lists[type].find((i) => i.id === item.id) || {});
-  const q = (v, icon, label) => `<span class="ql ${st === 'seen' && lk === v ? 'on' : ''}" data-quick-like="${v}" data-id="${item.id}" data-type="${type}" role="button" title="${label}" aria-label="Déjà vu : ${label}">${icon}</span>`;
+  const q = (v, icon, label) => `<span class="ql ${st === 'seen' && lk === v ? 'on' : ''}" data-quick-like="${v}" data-id="${item.id}" data-type="${type}" role="button" tabindex="0" title="${label}" aria-label="Déjà vu : ${label}">${icon}</span>`;
   // « Déjà vu » se transforme en deux pouces au survol (le texte laisse la place aux icônes)
   const seenLabel = extra ? 'Déjà vu'
-    : `<span class="st-txt">Déjà vu</span><span class="st-like">${q(1, ICON.up, 'J’ai aimé')}${q(-1, ICON.down, 'Pas aimé')}</span>`;
+    : `<span class="st-txt">Déjà vu</span><span class="st-like">${q(1, ICON.up, 'J’ai aimé')}${q(0, 'Vu', 'Sans avis')}${q(-1, ICON.down, 'Pas aimé')}</span>`;
   const open = !extra && quickOpen === k(item.id, type) ? ' ql-open' : '';
   return `<span class="status-toggle ${extra}" role="group" aria-label="À voir ou déjà vu ?">${b('todo', 'À voir')}${b('seen', seenLabel, open)}</span>`;
 }
@@ -271,12 +271,12 @@ function quickLike(id, like, type) {
     offerPush();
   }
   item.status = 'seen';
-  item.like = like;
+  item.like = like; // 0 = vu, sans avis
   item.rate = 0;
   item.u = stamp();
   saveLists();
   render();
-  toast(`« ${shortTitle(item.title)} » : déjà vu · ${like > 0 ? 'j’ai aimé' : 'pas aimé'}`, undoAction(id, type, snap, item.title));
+  toast(`« ${shortTitle(item.title)} » : déjà vu${like ? ` · ${like > 0 ? 'j’ai aimé' : 'pas aimé'}` : ''}`, undoAction(id, type, snap, item.title));
 }
 function chooseStatus(id, status, type) {
   if (inList(id, type)) return setStatus(id, status, type);
@@ -611,8 +611,8 @@ function tile(item, mode, selected = false) {
   const st = item.status;
   const waiting = mode === 'list' && st === 'wait';
   const act = mode === 'list'
-    ? `<span class="act remove" data-remove="${item.id}" role="button" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
-      + (selected ? `<span class="fiche" data-open="${item.id}" role="button">Fiche</span>` : '')
+    ? `<span class="act remove" data-remove="${item.id}" role="button" tabindex="0" aria-label="Retirer de ma liste" title="Retirer">${ICON.x}</span>`
+      + (selected ? `<span class="fiche" data-open="${item.id}" role="button" tabindex="0">Fiche</span>` : '')
       // classement rapide : interrupteur « À voir | Déjà vu » (mêmes mots et même ordre que les filtres)
       + statusSwitch(item, state.type)
       // (plus de badge « N » pour les titres importés de Netflix : on le prenait pour « disponible sur Netflix »)
@@ -1302,7 +1302,12 @@ el.sheet.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
 // ---------- Clics (délégation) ----------
+// pouces ouverts (mobile) : toucher n'importe où ailleurs les referme
+document.addEventListener('click', (e) => {
+  if (quickOpen && !e.target.closest?.('.ql-open')) closeQuickLike();
+}, true);
 document.querySelector('main').addEventListener('click', (e) => {
+
   if (e.target.closest('[data-import]')) return openImport();
 
   // Agenda : filtre et export calendrier
@@ -1714,6 +1719,16 @@ document.addEventListener('keydown', (e) => {
 }, true);
 $('#classifyBanner').addEventListener('click', () => openDeck());
 
+// Clavier : Entrée ou Espace sur un faux bouton (<span role="button">, <div role="button">) = clic
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const t = e.target;
+  if (!(t instanceof HTMLElement) || t.tagName === 'BUTTON' || t.getAttribute('role') !== 'button') return;
+  e.preventDefault();
+  e.stopPropagation();
+  t.click();
+});
+
 // ---------- Glisser pour changer d'onglet : Films ⇄ Séries ⇄ Agenda ----------
 const VIEWS = ['movie', 'tv', 'friends', 'agenda'];
 const currentView = () => state.view === 'list' ? state.type : state.view;
@@ -2011,9 +2026,9 @@ function agendaRow(e) {
         <div class="ag-sub">${[e.type === 'tv' ? 'Série' : 'Film', e.foryou && e.item.vote ? `★ ${e.item.vote.toFixed(1)}` : '', e.net, e.date ? relDay(e.date) : 'date à confirmer'].filter(Boolean).map(esc).join(' · ')}</div>
       </div>
       ${e.date ? (state.cal.has(calKey(e))
-        ? `<span class="ag-cal done" data-gcal="${k(e.item.id, e.type)}" role="button" aria-label="Déjà dans Google Agenda" title="Déjà dans Google Agenda">${ICON.calDone}</span>`
-        : `<span class="ag-cal" data-gcal="${k(e.item.id, e.type)}" role="button" aria-label="Ajouter à Google Agenda" title="Ajouter à Google Agenda">${ICON.cal}</span>`) : ''}
-      ${e.foryou ? `<span class="ag-add" data-add="${e.item.id}" data-type="${e.type}" role="button" aria-label="Ajouter à ma liste">${ICON.plus}</span>` : ''}
+        ? `<span class="ag-cal done" data-gcal="${k(e.item.id, e.type)}" role="button" tabindex="0" aria-label="Déjà dans Google Agenda" title="Déjà dans Google Agenda">${ICON.calDone}</span>`
+        : `<span class="ag-cal" data-gcal="${k(e.item.id, e.type)}" role="button" tabindex="0" aria-label="Ajouter à Google Agenda" title="Ajouter à Google Agenda">${ICON.cal}</span>`) : ''}
+      ${e.foryou ? `<span class="ag-add" data-add="${e.item.id}" data-type="${e.type}" role="button" tabindex="0" aria-label="Ajouter à ma liste">${ICON.plus}</span>` : ''}
     </div>`;
 }
 
