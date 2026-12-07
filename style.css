@@ -1278,9 +1278,16 @@ button, a, label, .card { touch-action: manipulation; }
   .st-like {
     position: absolute; right: 0; bottom: 100%; width: 50%;
     padding-bottom: 6px; /* pont invisible : la souris passe de « Déjà vu » aux smileys sans les perdre */
-    justify-content: center; gap: 6px; z-index: 3;
+    display: flex; justify-content: center; gap: 6px; z-index: 3;
+    /* disparaît seulement après un court délai : le temps d'aller de « Déjà vu » aux pouces */
+    visibility: hidden; opacity: 0; transform: translateY(4px);
+    transition: opacity .15s .45s, transform .15s .45s, visibility 0s .6s;
   }
-  .st[data-status="seen"]:hover ~ .st-like, .st-like:hover { display: flex; animation: ql-in .14s ease-out; }
+  .st-like::after { content: ""; position: absolute; left: -6px; right: -6px; bottom: -5px; height: 11px; } /* pont jusqu'à « Déjà vu » */
+  .st[data-status="seen"]:hover ~ .st-like, .st-like:hover {
+    visibility: visible; opacity: 1; transform: none;
+    transition: opacity .14s, transform .14s, visibility 0s;
+  }
   .ql {
     display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
     color: #ffffffd0; cursor: pointer;
@@ -1291,7 +1298,6 @@ button, a, label, .card { touch-action: manipulation; }
   .ql:hover { transform: scale(1.12); background: #24242b; color: #fff; }
   .ql.on { background: var(--text); color: var(--on-text); border-color: var(--text); }
 }
-@keyframes ql-in { from { opacity: 0; transform: translateY(4px); } }
 
 /* ---------- Fenêtre de confirmation ---------- */
 dialog.confirm { width: min(92vw, 380px); margin: auto; }
