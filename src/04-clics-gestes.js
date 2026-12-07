@@ -42,7 +42,16 @@ document.querySelector('main').addEventListener('click', (e) => {
   // Interrupteur sur les affiches et dans la recherche : à voir / déjà vu
   const stBtn = e.target.closest('[data-status]');
   if (stBtn) {
-    chooseStatus(+stBtn.dataset.id, stBtn.dataset.status, stBtn.dataset.type || state.type);
+    const sid = +stBtn.dataset.id, stype = stBtn.dataset.type || state.type;
+    // mobile : 1er toucher sur « Déjà vu » = les pouces apparaissent (rien n'est encore classé :
+    // la carte resterait sinon introuvable, elle quitte « Pour toi » / « À voir ») ;
+    // toucher entre les deux pouces = déjà vu, sans avis
+    if (stBtn.dataset.status === 'seen' && stBtn.querySelector('.st-like') && !canHover() && quickOpen !== k(sid, stype)) {
+      openQuickLike(sid, stype);
+      return render();
+    }
+    closeQuickLike();
+    chooseStatus(sid, stBtn.dataset.status, stype);
     if (!el.results.hidden) renderResults(); // la recherche reste ouverte, le choix s'affiche
     return;
   }

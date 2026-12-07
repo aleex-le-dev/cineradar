@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 91;                    // affichée dans le menu du compte
+const APP_VERSION = 92;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -231,17 +231,33 @@ function add(item, type = state.type, { silent = false } = {}) {
 // ou change son classement s'il est dans la liste
 function statusSwitch(item, type, extra = '') {
   const st = state.lists[type].find((i) => i.id === item.id)?.status;
-  const b = (status, label) => `<span class="st ${st === status ? 'on' : ''}" data-status="${status}" data-id="${item.id}" data-type="${type}" role="button" aria-pressed="${st === status}">${label}</span>`;
+  const b = (status, label, cls = '') => `<span class="st ${st === status ? 'on' : ''}${cls}" data-status="${status}" data-id="${item.id}" data-type="${type}" role="button" aria-pressed="${st === status}">${label}</span>`;
   // sur ordinateur, au survol de « Déjà vu » : j'ai aimé / pas aimé, pour classer en un clic
   const lk = likeOf(state.lists[type].find((i) => i.id === item.id) || {});
   const q = (v, icon, label) => `<span class="ql ${st === 'seen' && lk === v ? 'on' : ''}" data-quick-like="${v}" data-id="${item.id}" data-type="${type}" role="button" title="${label}" aria-label="Déjà vu : ${label}">${icon}</span>`;
   // « Déjà vu » se transforme en deux pouces au survol (le texte laisse la place aux icônes)
   const seenLabel = extra ? 'Déjà vu'
     : `<span class="st-txt">Déjà vu</span><span class="st-like">${q(1, ICON.up, 'J’ai aimé')}${q(-1, ICON.down, 'Pas aimé')}</span>`;
-  return `<span class="status-toggle ${extra}" role="group" aria-label="À voir ou déjà vu ?">${b('todo', 'À voir')}${b('seen', seenLabel)}</span>`;
+  const open = !extra && quickOpen === k(item.id, type) ? ' ql-open' : '';
+  return `<span class="status-toggle ${extra}" role="group" aria-label="À voir ou déjà vu ?">${b('todo', 'À voir')}${b('seen', seenLabel, open)}</span>`;
 }
-// Survol de « Déjà vu » (ordinateur) : vu + avis en un clic, ajouté à la liste si besoin
+// Mobile (pas de survol) : toucher « Déjà vu » affiche les pouces quelques secondes
+let quickOpen = null, quickTimer = 0;
+const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+function openQuickLike(id, type) {
+  quickOpen = k(id, type);
+  clearTimeout(quickTimer);
+  quickTimer = setTimeout(closeQuickLike, 6000);
+}
+function closeQuickLike() {
+  if (!quickOpen) return;
+  quickOpen = null;
+  clearTimeout(quickTimer);
+  render();
+}
+// Pouces de « Déjà vu » (survol sur ordinateur, toucher sur mobile) : vu + avis en un clic, ajouté à la liste si besoin
 function quickLike(id, like, type) {
+  quickOpen = null; clearTimeout(quickTimer);
   let item = state.lists[type].find((i) => i.id === id);
   if (!item) {
     const found = state.index.get(k(id, type));

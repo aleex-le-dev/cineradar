@@ -1272,29 +1272,43 @@ button, a, label, .card { touch-action: manipulation; }
   .tile .prog-badge { bottom: 60px; font-size: 12.5px; }
 }
 
-/* ---------- Ordinateur : au survol, « Déjà vu » se transforme en pouces haut / bas ---------- */
+/* ---------- « Déjà vu » se transforme en pouces haut / bas ----------
+   ordinateur : au survol ; mobile : au toucher de « Déjà vu » (classe .ql-open, quelques secondes) */
 .st-like { display: none; }
+.st[data-status="seen"] { position: relative; overflow: hidden; }
+.st-txt { display: block; }
+.ql {
+  display: grid; place-items: center; flex: 1; max-width: 48px; height: calc(100% - 4px);
+  border-radius: 999px; cursor: pointer; color: inherit;
+}
+.ql svg { width: 17px; height: 17px; }
+.ql.on { background: var(--accent); color: #fff; }
+.st.ql-open .st-txt { animation: ql-out .2s both; }
+.st.ql-open .st-like {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.st.ql-open .ql { animation: ql-pop .3s cubic-bezier(.3,1.5,.5,1) both; }
+.st.ql-open .ql + .ql { animation-delay: .05s; }
+.st.ql-open .ql svg { width: 19px; height: 19px; }
+@keyframes ql-out { to { opacity: 0; transform: translateY(-80%) scale(.85); filter: blur(2px); } }
+@keyframes ql-pop { from { opacity: 0; transform: translateY(70%) scale(.5); } }
 @media (hover: hover) and (pointer: fine) {
-  .st[data-status="seen"] { position: relative; overflow: hidden; }
-  .st-txt { display: block; transition: opacity .18s, transform .22s cubic-bezier(.3,.7,.4,1), filter .18s; }
+  .st-txt { transition: opacity .18s, transform .22s cubic-bezier(.3,.7,.4,1), filter .18s; }
   .st-like {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 4px;
     pointer-events: none;
   }
   .ql {
-    display: grid; place-items: center; flex: 1; max-width: 44px; height: calc(100% - 4px);
-    border-radius: 999px; cursor: pointer; color: inherit;
     opacity: 0; transform: translateY(70%) scale(.5);
     transition: opacity .16s, transform .26s cubic-bezier(.3,1.5,.5,1), background .12s;
   }
   .ql + .ql { transition-delay: 0s, .04s, 0s; }
-  .ql svg { width: 17px; height: 17px; }
   .st[data-status="seen"]:hover .st-txt { opacity: 0; transform: translateY(-80%) scale(.85); filter: blur(2px); }
   .st[data-status="seen"]:hover .st-like { pointer-events: auto; }
-  .st[data-status="seen"]:hover .ql { opacity: 1; transform: none; }
+  .st[data-status="seen"]:hover .ql, .st.ql-open .ql { opacity: 1; transform: none; }
+  .st.ql-open .st-like { pointer-events: auto; }
   .ql:hover { background: #ffffff26; }
   .st.on .ql:hover { background: #0000001f; }
-  .ql.on { background: var(--accent); color: #fff; }
   .st.on .ql.on:hover, .ql.on:hover { background: var(--accent); filter: brightness(1.1); }
 }
 

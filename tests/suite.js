@@ -183,6 +183,16 @@
       $1('#reco [data-quick-like="1"][data-id="903"]').click(); renderNow();
       check('survol « Déjà vu » : j’ai aimé en un clic', state.lists.tv.find((i) => i.id === 903)?.status === 'seen' && state.lists.tv.find((i) => i.id === 903)?.like === 1);
       state.lists.tv = state.lists.tv.filter((i) => i.id !== 903); renderNow();
+      {
+        const realMM = window.matchMedia;  // simule un écran tactile (pas de survol)
+        window.matchMedia = (q) => (/hover/.test(q) ? { matches: false } : realMM.call(window, q));
+        $1('#reco [data-status="seen"][data-id="902"]').click(); renderNow();
+        check('mobile : toucher « Déjà vu » affiche les pouces', !tv(902) && $1('#reco [data-status="seen"][data-id="902"]').classList.contains('ql-open'));
+        $1('#reco .ql-open [data-quick-like="-1"]').click(); renderNow();
+        check('mobile : pouce bas = déjà vu, pas aimé', tv(902)?.status === 'seen' && tv(902)?.like === -1 && !$1('#reco .ql-open'));
+        state.lists.tv = state.lists.tv.filter((i) => i.id !== 902); renderNow();
+        window.matchMedia = realMM;
+      }
       check('tri par année : plus récents d’abord', ids().join() === '902,903,901', ids().join());
       check('curseur Années : bornes des recommandations', $1('#yrFrom').min === '1995' && $1('#yrTo').max === String(new Date().getFullYear()) && $1('#yrText').textContent === 'Toutes' && state.filters.yFrom === 0);
       $1('#yrFrom').value = 2000; $1('#yrFrom').dispatchEvent(new Event('input')); renderNow();
@@ -262,7 +272,7 @@
     $1('[data-fr-type="tv"]').click();
     $1('#frBody [data-status="todo"]').click();
     await wait(100);
-    check("série de l'ami ajoutée à ma liste « À voir »", tv(1396)?.status === 'todo' && $1('#frBody .st.on')?.textContent === 'À voir');
+    check("série de l'ami ajoutée à ma liste « À voir »", tv(1396)?.status === 'todo' && $1('#frBody .st.on')?.textContent === 'À voir', [tv(1396)?.status, $1('#frBody .st.on')?.textContent, $1('#frBody .status-toggle')?.outerHTML.slice(0,300)].join(' / '));
     check('liste de l’ami : tous ses titres aimés, sans filtre', !$1('[data-fr-unseen]') && $1('#frBody .tile .name')?.textContent === 'Breaking Bad');
     remove(1396, 'tv'); state.undo = null;
     history.back();
