@@ -1272,31 +1272,30 @@ button, a, label, .card { touch-action: manipulation; }
   .tile .prog-badge { bottom: 60px; font-size: 12.5px; }
 }
 
-/* ---------- Ordinateur : au survol de « Déjà vu », j'ai aimé / pas aimé ---------- */
+/* ---------- Ordinateur : au survol, « Déjà vu » se transforme en pouces haut / bas ---------- */
 .st-like { display: none; }
 @media (hover: hover) and (pointer: fine) {
+  .st[data-status="seen"] { position: relative; overflow: hidden; }
+  .st-txt { display: block; transition: opacity .18s, transform .22s cubic-bezier(.3,.7,.4,1), filter .18s; }
   .st-like {
-    position: absolute; right: 0; bottom: 100%; width: 50%;
-    padding-bottom: 6px; /* pont invisible : la souris passe de « Déjà vu » aux smileys sans les perdre */
-    display: flex; justify-content: center; gap: 6px; z-index: 3;
-    /* disparaît seulement après un court délai : le temps d'aller de « Déjà vu » aux pouces */
-    visibility: hidden; opacity: 0; transform: translateY(4px);
-    transition: opacity .15s .45s, transform .15s .45s, visibility 0s .6s;
-  }
-  .st-like::after { content: ""; position: absolute; left: -6px; right: -6px; bottom: -5px; height: 11px; } /* pont jusqu'à « Déjà vu » */
-  .st[data-status="seen"]:hover ~ .st-like, .st-like:hover {
-    visibility: visible; opacity: 1; transform: none;
-    transition: opacity .14s, transform .14s, visibility 0s;
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 4px;
+    pointer-events: none;
   }
   .ql {
-    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
-    color: #ffffffd0; cursor: pointer;
-    background: #141418; border: 1px solid #ffffff2e; box-shadow: 0 4px 14px rgba(0,0,0,.45);
-    transition: transform .12s, background .12s, border-color .12s;
+    display: grid; place-items: center; flex: 1; max-width: 44px; height: calc(100% - 4px);
+    border-radius: 999px; cursor: pointer; color: inherit;
+    opacity: 0; transform: translateY(70%) scale(.5);
+    transition: opacity .16s, transform .26s cubic-bezier(.3,1.5,.5,1), background .12s;
   }
-  .ql svg { width: 19px; height: 19px; }
-  .ql:hover { transform: scale(1.12); background: #24242b; color: #fff; }
-  .ql.on { background: var(--text); color: var(--on-text); border-color: var(--text); }
+  .ql + .ql { transition-delay: 0s, .04s, 0s; }
+  .ql svg { width: 17px; height: 17px; }
+  .st[data-status="seen"]:hover .st-txt { opacity: 0; transform: translateY(-80%) scale(.85); filter: blur(2px); }
+  .st[data-status="seen"]:hover .st-like { pointer-events: auto; }
+  .st[data-status="seen"]:hover .ql { opacity: 1; transform: none; }
+  .ql:hover { background: #ffffff26; }
+  .st.on .ql:hover { background: #0000001f; }
+  .ql.on { background: var(--accent); color: #fff; }
+  .st.on .ql.on:hover, .ql.on:hover { background: var(--accent); filter: brightness(1.1); }
 }
 
 /* ---------- Fenêtre de confirmation ---------- */
