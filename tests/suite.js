@@ -180,6 +180,9 @@
       $1('[data-sort="year"]').click(); renderNow();
       check('par défaut : de 2000 à aujourd’hui', ids().join() === '902,903' && $1('#yrFrom').value === '2000' && $1('#yrTo').value === String(new Date().getFullYear()), ids().join() + ' ' + $1('#yrText').textContent);
       $1('#yrFrom').value = $1('#yrFrom').min; $1('#yrFrom').dispatchEvent(new Event('input')); renderNow();
+      $1('#reco [data-quick-like="1"][data-id="903"]').click(); renderNow();
+      check('survol « Déjà vu » : j’ai aimé en un clic', state.lists.tv.find((i) => i.id === 903)?.status === 'seen' && state.lists.tv.find((i) => i.id === 903)?.like === 1);
+      state.lists.tv = state.lists.tv.filter((i) => i.id !== 903); renderNow();
       check('tri par année : plus récents d’abord', ids().join() === '902,903,901', ids().join());
       check('curseur Années : bornes des recommandations', $1('#yrFrom').min === '1995' && $1('#yrTo').max === String(new Date().getFullYear()) && $1('#yrText').textContent === 'Toutes' && state.filters.yFrom === 0);
       $1('#yrFrom').value = 2000; $1('#yrFrom').dispatchEvent(new Event('input')); renderNow();

@@ -1272,6 +1272,26 @@ button, a, label, .card { touch-action: manipulation; }
   .tile .prog-badge { bottom: 60px; font-size: 12.5px; }
 }
 
+/* ---------- Ordinateur : au survol de « Déjà vu », j'ai aimé / pas aimé ---------- */
+.st-like { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .st-like {
+    position: absolute; right: 0; bottom: 100%; width: 50%;
+    padding-bottom: 6px; /* pont invisible : la souris passe de « Déjà vu » aux smileys sans les perdre */
+    justify-content: center; gap: 6px; z-index: 3;
+  }
+  .st[data-status="seen"]:hover ~ .st-like, .st-like:hover { display: flex; animation: ql-in .14s ease-out; }
+  .ql {
+    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+    font-size: 22px; line-height: 1; cursor: pointer;
+    background: #141418; border: 1px solid #ffffff2e; box-shadow: 0 4px 14px rgba(0,0,0,.45);
+    transition: transform .12s, background .12s, border-color .12s;
+  }
+  .ql:hover { transform: scale(1.15); background: #24242b; }
+  .ql.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(0,0,0,.45); }
+}
+@keyframes ql-in { from { opacity: 0; transform: translateY(4px); } }
+
 /* ---------- Fenêtre de confirmation ---------- */
 dialog.confirm { width: min(92vw, 380px); margin: auto; }
 dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }

@@ -36,6 +36,9 @@ document.querySelector('main').addEventListener('click', (e) => {
   const lfBtn = e.target.closest('[data-lf]');
   if (lfBtn) { state.listFilter[state.type] = lfBtn.dataset.lf; state.listLimit = LIST_PAGE; return render(); }
 
+  const ql = e.target.closest('[data-quick-like]');
+  if (ql) return quickLike(+ql.dataset.id, +ql.dataset.quickLike, ql.dataset.type || state.type);
+
   // Interrupteur sur les affiches et dans la recherche : à voir / déjà vu
   const stBtn = e.target.closest('[data-status]');
   if (stBtn) {
