@@ -1283,14 +1283,15 @@ button, a, label, .card { touch-action: manipulation; }
 }
 .ql svg { width: 17px; height: 17px; }
 .ql.on { background: var(--accent); color: #fff; }
-.st.ql-open .st-txt { animation: ql-out .2s both; }
+/* état final posé en dur (l'animation n'est qu'un effet : sans elle, le texte doit quand même disparaître) */
+.st.ql-open .st-txt { opacity: 0; transform: translateY(-80%) scale(.85); animation: ql-out .2s; }
 .st.ql-open .st-like {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px;
 }
 .st.ql-open .ql { animation: ql-pop .3s cubic-bezier(.3,1.5,.5,1) both; }
 .st.ql-open .ql + .ql { animation-delay: .05s; }
 .st.ql-open .ql svg { width: 19px; height: 19px; }
-@keyframes ql-out { to { opacity: 0; transform: translateY(-80%) scale(.85); filter: blur(2px); } }
+@keyframes ql-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-80%) scale(.85); filter: blur(2px); } }
 @keyframes ql-pop { from { opacity: 0; transform: translateY(70%) scale(.5); } }
 @media (hover: hover) and (pointer: fine) {
   .st-txt { transition: opacity .18s, transform .22s cubic-bezier(.3,.7,.4,1), filter .18s; }
