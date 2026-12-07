@@ -1283,12 +1283,13 @@ button, a, label, .card { touch-action: manipulation; }
   .st[data-status="seen"]:hover ~ .st-like, .st-like:hover { display: flex; animation: ql-in .14s ease-out; }
   .ql {
     display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
-    font-size: 22px; line-height: 1; cursor: pointer;
+    color: #ffffffd0; cursor: pointer;
     background: #141418; border: 1px solid #ffffff2e; box-shadow: 0 4px 14px rgba(0,0,0,.45);
     transition: transform .12s, background .12s, border-color .12s;
   }
-  .ql:hover { transform: scale(1.15); background: #24242b; }
-  .ql.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(0,0,0,.45); }
+  .ql svg { width: 19px; height: 19px; }
+  .ql:hover { transform: scale(1.12); background: #24242b; color: #fff; }
+  .ql.on { background: var(--text); color: var(--on-text); border-color: var(--text); }
 }
 @keyframes ql-in { from { opacity: 0; transform: translateY(4px); } }
 
