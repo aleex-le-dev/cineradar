@@ -190,6 +190,13 @@
         check('mobile : toucher « Déjà vu » affiche les pouces', !tv(902) && $1('#reco [data-status="seen"][data-id="902"]').classList.contains('ql-open'));
         $1('#reco .ql-open [data-quick-like="-1"]').click(); renderNow();
         check('mobile : pouce bas = déjà vu, pas aimé', tv(902)?.status === 'seen' && tv(902)?.like === -1 && !$1('#reco .ql-open'));
+        $1('#toast button')?.click(); renderNow();
+        check('« Annuler » : le titre ajouté par un pouce est retiré', !tv(902) && /annulé/.test(el.toast.textContent));
+        { const t = tv(1399), was = [t.status, t.like].join();
+          quickLike(1399, -t.like || -1, 'tv'); $1('#toast button').click();
+          check('« Annuler » : l’avis d’avant revient', [t.status, t.like].join() === was, [t.status, t.like].join() + ' ≠ ' + was); }
+        $1('#reco [data-status="seen"][data-id="902"]').click(); renderNow();
+        $1('#reco .ql-open [data-quick-like="-1"]').click(); renderNow();
         state.lists.tv = state.lists.tv.filter((i) => i.id !== 902); renderNow();
         window.matchMedia = realMM;
       }

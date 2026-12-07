@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 92;                    // affichée dans le menu du compte
+const APP_VERSION = 93;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -258,6 +258,7 @@ function closeQuickLike() {
 // Pouces de « Déjà vu » (survol sur ordinateur, toucher sur mobile) : vu + avis en un clic, ajouté à la liste si besoin
 function quickLike(id, like, type) {
   quickOpen = null; clearTimeout(quickTimer);
+  const snap = classSnap(id, type);
   let item = state.lists[type].find((i) => i.id === id);
   if (!item) {
     const found = state.index.get(k(id, type));
@@ -272,15 +273,46 @@ function quickLike(id, like, type) {
   item.u = stamp();
   saveLists();
   render();
-  toast(`« ${item.title} » : déjà vu · ${like > 0 ? 'j’ai aimé' : 'pas aimé'}`);
+  toast(`« ${item.title} » : déjà vu · ${like > 0 ? 'j’ai aimé' : 'pas aimé'}`, undoAction(id, type, snap, item.title));
 }
 function chooseStatus(id, status, type) {
   if (inList(id, type)) return setStatus(id, status, type);
   const item = state.index.get(k(id, type));
   if (!item) return;
   add({ ...item, status }, type, { silent: true });
-  toast(`« ${item.title} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`);
+  toast(`« ${item.title} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`, undoAction(id, type, null, item.title));
   offerPush();
+}
+
+// ---------- « Annuler » un classement (À voir / Déjà vu / pouces) ----------
+// snap = classement d'avant (null : le titre n'était pas dans la liste, l'annulation le retire)
+const CLASS_KEYS = ['status', 'like', 'rate'];
+function classSnap(id, type) {
+  const it = state.lists[type].find((i) => i.id === id);
+  return it ? Object.fromEntries(CLASS_KEYS.map((key) => [key, it[key]])) : null;
+}
+const undoAction = (id, type, snap, title) => ({ label: 'Annuler', run: () => undoClass(id, type, snap, title) });
+function undoClass(id, type, snap, title) {
+  const it = state.lists[type].find((i) => i.id === id);
+  if (!snap) {
+    if (!it) return;
+    state.lists[type] = state.lists[type].filter((i) => i.id !== id);
+    state.removed[type][id] = stamp(); state.gone[type].add(id); // retiré aussi sur les autres appareils
+    saveReco();
+  } else {
+    if (!it) return;
+    for (const key of CLASS_KEYS) { if (snap[key] === undefined) delete it[key]; else it[key] = snap[key]; }
+    it.u = stamp();
+  }
+  saveLists();
+  render();
+  // fiche ouverte sur ce titre : ses boutons suivent
+  if (typeof sheetActions === 'function' && !el.sheet.hidden && +el.sheet.dataset.id === id && el.sheet.dataset.type === type) {
+    const item = it || state.index.get(k(id, type));
+    if (item) setHTML($('#sheetActions'), sheetActions(item, type));
+    setHTML($('#sheetMine'), mineHTML(id, type));
+  }
+  toast(`« ${title} » : annulé`);
 }
 
 // Classement rapide d'un titre de Ma liste : « À voir » / « Déjà vu »
@@ -288,11 +320,12 @@ function setStatus(id, status, type = state.type) {
   const item = state.lists[type].find((i) => i.id === id);
   if (!item) return;
   if (item.status === status) return; // interrupteur : le côté actif ne change rien
+  const snap = classSnap(id, type);
   item.status = status;
   item.u = stamp(); // date de modification : la plus récente gagne entre les appareils
   saveLists();
   render();
-  toast(`« ${item.title} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}`);
+  toast(`« ${item.title} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}`, undoAction(id, type, snap, item.title));
 }
 
 // Titre importé de Netflix mais déjà présent : icône Netflix + « Déjà vu » s'il n'était pas classé
