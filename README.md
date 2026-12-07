@@ -24,7 +24,7 @@
 - **Pour toi** : suggestions des titres proches de ce que tu aimes, **triées par note**, badge `×N` quand plusieurs titres de ta liste les recommandent
 - **À voir / Déjà vu** : classe ta liste en un geste, puis un paquet de cartes à **glisser** (J'ai aimé / Pas aimé) avec bouton Retour
 - **Agenda** : les prochaines sorties de ta liste, **notifications** le jour J et export calendrier (`.ics`)
-- **Amis** : un pseudo unique par compte, ajoute un ami pour voir ses films et séries aimés, cœur sur ceux que vous aimez tous les deux, ajout en 1 clic
+- **Amis** : un pseudo unique par compte, ajoutez-vous l'un l'autre pour voir vos films et séries aimés, cœur sur ceux que vous aimez tous les deux, ajout en 1 clic
 - **Mes plateformes** : logos de diffusion en France sur chaque fiche, filtre « uniquement sur mes plateformes » au choix
 - **Import Netflix** : ton historique CSV devient ta liste « Déjà vu »
 - **Connexion Google** : liste synchronisée entre tes appareils, export et suppression de tes données à tout moment
@@ -47,13 +47,12 @@ Sans connexion, la liste reste dans le navigateur. Une fois connecté, elle est 
 ## ✦ Démarrage
 
 ```powershell
-Copy-Item config.example.js config.js            # clé API TMDB
-Copy-Item api-config.example.php api-config.php  # ID client Google + secret
+Copy-Item api-config.example.php api-config.php  # ID client Google, secret, clé TMDB
 node build.cjs                                   # assemble src/ en app.js
 node tests/run.cjs                               # tests dans Chrome sans fenêtre
 ```
 
-Sans `config.js`, l'appli demande la clé TMDB au premier lancement et la garde dans le navigateur.
+La clé TMDB reste sur le serveur : l'appli passe par le relais `tmdb.php`, qui n'accepte que les adresses dont elle a besoin.
 
 ## ✦ Publication
 
@@ -72,6 +71,8 @@ Identifiants FTP dans `.env.deploy`. Les images (icônes, `og-image.png`) se pas
 | `src/*.js` | Code par thème : base, rendu, fiche, gestes, agenda, import, compte, notifications, amis, survol |
 | `app.js` | **Généré** depuis `src/` par `node build.cjs`, ne pas modifier |
 | `api.php` | Comptes, synchro, amis, notifications |
+| `tmdb.php` | Relais TMDB : la clé reste sur le serveur |
+| `.htaccess` | En-têtes de sécurité, fichiers privés bloqués |
 | `sw.js` | Cache hors ligne et réception des notifications |
 | `tests/` | Faux serveur + suite de tests Chrome sans fenêtre |
 
@@ -81,7 +82,7 @@ Identifiants FTP dans `.env.deploy`. Les images (icônes, `og-image.png`) se pas
 
 ## ✦ Sécurité
 
-Aucun identifiant dans le dépôt : `config.js`, `api-config.php`, `.env.deploy` et `data/` sont ignorés par Git. Session en cookie signé (`HttpOnly`, `Secure`), en-tête anti-CSRF sur chaque requête. Ne jamais changer le `secret` après la mise en ligne : les listes existantes deviendraient introuvables.
+Aucun identifiant dans le dépôt : `api-config.php`, `.env.deploy` et `data/` sont ignorés par Git. Clé TMDB uniquement côté serveur (relais `tmdb.php`). Session en cookie signé (`HttpOnly`, `Secure`), en-tête anti-CSRF sur chaque requête, « Déconnecter mes autres appareils ». En-têtes de sécurité (`.htaccess`) : HTTPS forcé (HSTS), politique de contenu (CSP), affichage dans un autre site interdit. Amis : listes visibles seulement entre amis réciproques. Ne jamais changer le `secret` après la mise en ligne : les listes existantes deviendraient introuvables.
 
 ---
 

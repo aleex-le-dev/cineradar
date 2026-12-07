@@ -21,6 +21,16 @@ window.SRV = {
   const reply = (r) => Promise.resolve(new Response(JSON.stringify(r), { status: 200 }));
   window.fetch = (u, o) => {
     u = String(u);
+    // relais TMDB du serveur : le faux serveur appelle TMDB directement avec la clé
+    if (u.includes('tmdb.php?')) {
+      const q = new URL(u, location.href).searchParams;
+      const t = new URL('https://api.themoviedb.org/3' + q.get('p'));
+      for (const [kk, v] of q) if (kk !== 'p') t.searchParams.set(kk, v);
+      const key = window.__TMDB_KEY || '';
+      const headers = { accept: 'application/json' };
+      if (key.length > 40) headers.Authorization = 'Bearer ' + key; else t.searchParams.set('api_key', key);
+      return real(t, { headers });
+    }
     if (!u.startsWith('api.php')) return real(u, o);
     const a = u.split('action=')[1].split('#')[0];
     const body = o?.body ? JSON.parse(o.body) : null;
@@ -31,7 +41,9 @@ window.SRV = {
     const fail = (error, status) => Promise.resolve(new Response(JSON.stringify({ error }), { status }));
     if (a.startsWith('pseudo-check')) return reply({ ok: q.get('p').toLowerCase() !== 'pandou' });
     if (a === 'pseudo') { if (body.pseudo.toLowerCase() === 'pandou') return fail('Ce pseudo est déjà pris', 409); SRV.pseudo = body.pseudo; return reply({ ok: true, pseudo: body.pseudo }); }
-    if (a === 'friends') return reply({ pseudo: SRV.pseudo, friends: SRV.friends.map((p) => ({ pseudo: p, movie: 1, tv: 1 })) });
+    if (a === 'friends') return reply({ pseudo: SRV.pseudo, friends: SRV.friends.map((p) => ({ pseudo: p, mutual: p === 'Pandou', movie: 1, tv: 1 })), requests: SRV.requests || [] });
+    if (a === 'friend-ignore') { SRV.requests = (SRV.requests || []).filter((p) => p !== body.pseudo); return reply({ ok: true }); }
+    if (a === 'logout-all') { SRV.logoutAll = (SRV.logoutAll || 0) + 1; return reply({ ok: true }); }
     if (a === 'friend-add') {
       if (body.pseudo.toLowerCase() !== 'pandou') return fail('Aucun compte avec ce pseudo', 404);
       if (!SRV.friends.includes('Pandou')) SRV.friends.push('Pandou');

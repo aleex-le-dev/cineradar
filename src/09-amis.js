@@ -75,14 +75,25 @@ async function loadFriends() {
   try {
     const r = await api('friends');
     fr.list = r.friends || [];
+    fr.requests = r.requests || [];
     fr.error = '';
+    syncFriendBadge();
   } catch (e) { if (!fr.list) fr.error = e.status === 0 ? 'Hors ligne : impossible de charger tes amis.' : e.message; }
   fr.loading = false;
   if (state.view === 'friends') render();
 }
+// pastille sur l'onglet « Amis » : demandes d'ami en attente
+function syncFriendBadge() {
+  const n = fr.requests?.length || 0;
+  const tab = document.querySelector('.tab[data-view="friends"]');
+  if (!tab) return;
+  tab.classList.toggle('has-req', n > 0);
+  tab.setAttribute('aria-label', n ? `Amis : ${n} demande${n > 1 ? 's' : ''}` : 'Amis');
+}
 async function openFriend(pseudo) {
-  fr.open = pseudo;
   const f = fr.list?.find((x) => x.pseudo === pseudo);
+  if (f && f.mutual === false) return toast(`En attente : ${pseudo} doit t'ajouter aussi`);
+  fr.open = pseudo;
   fr.type = f && !f.movie && f.tv ? 'tv' : 'movie';
   pushLayer('friend');
   renderFriends();
@@ -106,13 +117,15 @@ function renderFriends() {
   if (fr.open) return renderFriend();
   const me = state.user?.pseudo;
   const rows = (fr.list || []).map((f) => `
-    <div class="fr-row">
+    <div class="fr-row ${f.mutual === false ? 'pending' : ''}">
       <button class="fr-open" data-friend="${esc(f.pseudo)}">
         <span class="fr-av" aria-hidden="true">${esc(f.pseudo[0].toUpperCase())}</span>
-        <span class="fr-txt"><b>${esc(f.pseudo)}</b><small>${f.movie || f.tv
+        <span class="fr-txt"><b>${esc(f.pseudo)}</b><small>${f.mutual === false
+          ? `En attente : ${esc(f.pseudo)} doit t'ajouter aussi`
+          : f.movie || f.tv
           ? `${plural(f.movie, 'film aimé', 'films aimés')} · ${plural(f.tv, 'série aimée', 'séries aimées')}`
           : 'Pas encore de titre aimé'}</small></span>
-        <span class="fr-go" aria-hidden="true">›</span>
+        <span class="fr-go" aria-hidden="true">${f.mutual === false ? ICON.clock : '›'}</span>
       </button>
       <button class="fr-del" data-fr-del="${esc(f.pseudo)}" aria-label="Retirer ${esc(f.pseudo)} de mes amis" title="Retirer">${ICON.x}</button>
     </div>`).join('');
@@ -123,9 +136,18 @@ function renderFriends() {
       <button class="btn" type="submit">Ajouter</button>
     </form>
     ${fr.error ? `<p class="error">${esc(fr.error)}</p>` : ''}
+    ${fr.requests?.length ? `<h3 class="fr-h">Demandes</h3><div class="fr-list fr-reqs">${fr.requests.map((p) => `
+      <div class="fr-row req">
+        <span class="fr-open">
+          <span class="fr-av" aria-hidden="true">${esc(p[0].toUpperCase())}</span>
+          <span class="fr-txt"><b>${esc(p)}</b><small>t'a ajouté : ajoute-le aussi pour voir vos j'aime</small></span>
+        </span>
+        <button class="btn fr-accept" data-fr-accept="${esc(p)}">Ajouter</button>
+        <button class="fr-del" data-fr-ignore="${esc(p)}" aria-label="Ignorer la demande de ${esc(p)}" title="Ignorer">${ICON.x}</button>
+      </div>`).join('')}</div>${fr.list?.length ? '<h3 class="fr-h">Mes amis</h3>' : ''}` : ''}
     ${fr.list === null && !fr.error ? '<p class="muted fr-empty">Chargement…</p>'
       : fr.list?.length ? `<div class="fr-list">${rows}</div>`
-      : fr.list ? `<p class="muted fr-empty">Ajoute un ami avec son pseudo pour voir les films et séries qu'il a aimés.</p>` : ''}`);
+      : fr.list ? `<p class="muted fr-empty">Ajoute un ami avec son pseudo. Quand il t'aura ajouté aussi, vous verrez les films et séries que l'autre a aimés.</p>` : ''}`);
 }
 function renderFriend() {
   const p = fr.open;
@@ -165,6 +187,17 @@ fr.el.addEventListener('click', (e) => {
   if (t) { fr.type = t.dataset.frType; return renderFriends(); }
   const o = e.target.closest('[data-friend]');
   if (o) return openFriend(o.dataset.friend);
+  const acc = e.target.closest('[data-fr-accept]');
+  if (acc) return addFriend(acc.dataset.frAccept);
+  const ign = e.target.closest('[data-fr-ignore]');
+  if (ign) {
+    const p = ign.dataset.frIgnore;
+    fr.requests = fr.requests.filter((x) => x !== p);
+    syncFriendBadge();
+    renderFriends();
+    api('friend-ignore', { pseudo: p }).catch(() => toast('Hors ligne : réessaie plus tard'));
+    return toast(`Demande de ${p} ignorée`);
+  }
   const del = e.target.closest('[data-fr-del]');
   if (del) {
     const p = del.dataset.frDel;
@@ -182,13 +215,19 @@ fr.el.addEventListener('submit', async (e) => {
   const p = input.value.trim();
   if (!p) return input.focus();
   if (p.toLowerCase() === state.user?.pseudo?.toLowerCase()) return toast("C'est ton propre pseudo");
+  addFriend(p);
+});
+// ajout (formulaire ou « Ajouter » d'une demande) : visible des deux côtés seulement si c'est réciproque
+async function addFriend(p) {
   try {
     const f = await api('friend-add', { pseudo: p });
     fr.list = [...(fr.list || []).filter((x) => x.pseudo !== f.pseudo), f];
+    fr.requests = (fr.requests || []).filter((x) => x.toLowerCase() !== f.pseudo.toLowerCase());
     fr.error = '';
+    syncFriendBadge();
     renderFriends();
-    toast(`${f.pseudo} ajouté à tes amis`);
+    toast(f.mutual === false ? `Demande envoyée : ${f.pseudo} doit t'ajouter aussi` : `${f.pseudo} ajouté à tes amis`);
   } catch (err) {
     toast(err.status === 0 ? 'Hors ligne : réessaie plus tard' : err.message);
   }
-});
+}

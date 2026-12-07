@@ -6,6 +6,9 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: same-origin');
 
 const COOKIE = 'cr_auth';
 const SESSION_DAYS = 30;
@@ -38,6 +41,7 @@ function setAuthCookie(string $value, int $expires): void {
 
 function issueSession(array $user, string $secret): void {
     $user['exp'] = time() + SESSION_DAYS * 86400;
+    $user['iat'] ??= time(); // date de connexion : « Déconnecter mes autres appareils » refuse les plus anciennes
     $payload = b64u(json_encode($user, JSON_UNESCAPED_UNICODE));
     setAuthCookie($payload . '.' . b64u(hash_hmac('sha256', $payload, $secret, true)), $user['exp']);
 }
@@ -49,8 +53,12 @@ function currentUser(string $secret): ?array {
     if (!hash_equals(b64u(hash_hmac('sha256', $payload, $secret, true)), $sig)) return null;
     $user = json_decode(unb64u($payload), true);
     if (!is_array($user) || ($user['exp'] ?? 0) < time() || empty($user['sub'])) return null;
+    // sessions ouvertes avant « Déconnecter mes autres appareils » : refusées
+    $rev = (int) (readGuarded(authFile($user, $secret))['rev'] ?? 0);
+    if ($rev && (int) ($user['iat'] ?? 0) < $rev) return null;
     return $user;
 }
+function authFile(array $user, string $secret): string { return substr(dataFile($user, $secret), 0, -4) . '.auth.php'; }
 
 function publicUser(array $u): array {
     return ['name' => $u['name'] ?? '', 'email' => $u['email'] ?? '', 'picture' => $u['picture'] ?? ''];
@@ -262,7 +270,21 @@ function pseudoKey(string $p): string { return mb_strtolower(trim($p)); }
 function loadPseudos(): array { return readGuarded(DATA_DIR . '/_pseudos.php') ?? []; }
 function loadSocial(string $h): array {
     $s = readGuarded(socialFile($h)) ?? [];
-    return ['pseudo' => (string) ($s['pseudo'] ?? ''), 'friends' => array_values(array_filter($s['friends'] ?? [], 'is_string'))];
+    return ['pseudo' => (string) ($s['pseudo'] ?? ''), 'friends' => array_values(array_filter($s['friends'] ?? [], 'is_string')),
+        'ignored' => array_values(array_filter($s['ignored'] ?? [], 'is_string'))];
+}
+// amis réciproques : chacun a ajouté l'autre (sinon, rien n'est visible)
+function isMutual(string $h, string $fh): bool {
+    return in_array($fh, loadSocial($h)['friends'], true) && in_array($h, loadSocial($fh)['friends'], true);
+}
+// comptes qui m'ont ajouté (demandes d'ami) : lus dans les fichiers des autres comptes
+function addedMe(string $h): array {
+    $out = [];
+    foreach (glob(DATA_DIR . '/*.social.php') ?: [] as $f) {
+        $fh = basename($f, '.social.php');
+        if ($fh !== $h && in_array($h, loadSocial($fh)['friends'], true)) $out[] = $fh;
+    }
+    return $out;
 }
 // compte derrière un pseudo (null si inconnu ou compte supprimé entre-temps)
 function pseudoOwner(array $reg, string $p): ?string {
@@ -357,8 +379,8 @@ function pushToAll(string $f, array &$p, array $v): int {
 function tmdbKey(): string {
     static $key = null;
     if ($key !== null) return $key;
-    $js = (string) @file_get_contents(__DIR__ . '/config.js');
-    return $key = preg_match('/tmdbKey\s*:\s*[\'"]([^\'"]+)[\'"]/', $js, $m) ? $m[1] : '';
+    global $cfg;
+    return $key = (string) ($cfg['tmdb_key'] ?? '');
 }
 // plusieurs appels TMDB en parallèle (8 à la fois) : clé => réponse décodée, ou null si échec
 function tmdbMulti(array $paths): array {
@@ -544,6 +566,17 @@ switch ("$method $action") {
         setAuthCookie('', time() - 3600);
         out(['ok' => true]);
 
+    // « Déconnecter mes autres appareils » : toutes les sessions plus anciennes sont refusées ; celle-ci est renouvelée
+    case 'POST logout-all':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        ensureDataDir();
+        $now = time();
+        writeGuarded(authFile($user, $SECRET), ['rev' => $now]);
+        unset($user['exp']);
+        $user['iat'] = $now;
+        issueSession($user, $SECRET);
+        out(['ok' => true]);
+
     case 'GET me':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
         // session prolongée à chaque visite (au plus une fois par jour) : on ne se fait plus déconnecter
@@ -590,6 +623,7 @@ switch ("$method $action") {
         @unlink($file . '.lock');
         @unlink(pushFile($user, $SECRET)); // abonnements aux notifications et dates de sortie
         @unlink(prefsFile($user, $SECRET)); // mes plateformes
+        @unlink(authFile($user, $SECRET));  // date de « Déconnecter mes autres appareils »
         $h = userHash($user, $SECRET); // pseudo libéré, liste d'amis effacée
         withPseudos(function ($reg) use ($h) {
             $reg = array_filter($reg, fn($e) => $e['h'] !== $h);
@@ -648,12 +682,19 @@ switch ("$method $action") {
         $s = loadSocial(userHash($user, $SECRET));
         $names = array_column(loadPseudos(), 'p', 'h');
         $list = [];
+        $h = userHash($user, $SECRET);
         foreach ($s['friends'] as $fh) {
             if (!isset($names[$fh]) || !is_file(socialFile($fh))) continue; // compte supprimé
-            $l = likedOf($fh);
-            $list[] = ['pseudo' => $names[$fh], 'movie' => count($l['movie']), 'tv' => count($l['tv'])];
+            $mutual = in_array($h, loadSocial($fh)['friends'], true);
+            $l = $mutual ? likedOf($fh) : ['movie' => [], 'tv' => []];
+            $list[] = ['pseudo' => $names[$fh], 'mutual' => $mutual, 'movie' => count($l['movie']), 'tv' => count($l['tv'])];
         }
-        out(['pseudo' => $s['pseudo'], 'friends' => $list]);
+        // demandes : m'ont ajouté, pas encore ajoutés en retour ni ignorés
+        $req = [];
+        foreach (addedMe($h) as $fh) {
+            if (isset($names[$fh]) && !in_array($fh, $s['friends'], true) && !in_array($fh, $s['ignored'], true)) $req[] = $names[$fh];
+        }
+        out(['pseudo' => $s['pseudo'], 'friends' => $list, 'requests' => $req]);
 
     case 'POST friend-add':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
@@ -664,10 +705,21 @@ switch ("$method $action") {
         if (!in_array($fh, $s['friends'], true)) {
             if (count($s['friends']) >= MAX_FRIENDS) fail('Trop d\'amis (' . MAX_FRIENDS . ' au maximum)', 400);
             $s['friends'][] = $fh;
+            $s['ignored'] = array_values(array_diff($s['ignored'], [$fh]));
             writeGuarded(socialFile($h), $s);
         }
-        $l = likedOf($fh);
-        out(['pseudo' => loadPseudos()[pseudoKey((string) $body['pseudo'])]['p'], 'movie' => count($l['movie']), 'tv' => count($l['tv'])]);
+        $mutual = in_array($h, loadSocial($fh)['friends'], true);
+        $l = $mutual ? likedOf($fh) : ['movie' => [], 'tv' => []];
+        out(['pseudo' => loadPseudos()[pseudoKey((string) $body['pseudo'])]['p'], 'mutual' => $mutual, 'movie' => count($l['movie']), 'tv' => count($l['tv'])]);
+
+    // ignorer une demande d'ami (elle ne s'affiche plus ; l'autre ne voit toujours rien)
+    case 'POST friend-ignore':
+        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
+        $h = userHash($user, $SECRET);
+        $fh = pseudoOwner(loadPseudos(), (string) ($body['pseudo'] ?? '')) ?? fail('Aucun compte avec ce pseudo', 404);
+        $s = loadSocial($h);
+        if (!in_array($fh, $s['ignored'], true)) { $s['ignored'] = array_slice([...$s['ignored'], $fh], -500); writeGuarded(socialFile($h), $s); }
+        out(['ok' => true]);
 
     case 'POST friend-del':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
@@ -678,11 +730,13 @@ switch ("$method $action") {
         writeGuarded(socialFile($h), $s);
         out(['ok' => true]);
 
-    // titres aimés d'un ami (seulement s'il est dans ma liste d'amis)
+    // titres aimés d'un ami (seulement si on s'est ajoutés tous les deux)
     case 'GET friend':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
         $fh = pseudoOwner(loadPseudos(), (string) ($_GET['p'] ?? '')) ?? fail('Aucun compte avec ce pseudo', 404);
-        if (!in_array($fh, loadSocial(userHash($user, $SECRET))['friends'], true)) fail("Ajoute-le d'abord à tes amis", 403);
+        $h = userHash($user, $SECRET);
+        if (!in_array($fh, loadSocial($h)['friends'], true)) fail("Ajoute-le d'abord à tes amis", 403);
+        if (!isMutual($h, $fh)) fail("En attente : il doit t'ajouter aussi pour que vous voyiez vos listes", 403);
         out(likedOf($fh));
 
     // ----- Notifications -----

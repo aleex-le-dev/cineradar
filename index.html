@@ -48,10 +48,9 @@
   }
   </script>
   <link rel="preconnect" href="https://image.tmdb.org">
-  <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
   <script>try { if (localStorage.getItem('cineradar.theme') === '"light"') { document.documentElement.dataset.theme = 'light'; document.querySelector('meta[name="theme-color"]').content = '#f4f4f7'; } } catch (e) {}</script>
-  <link rel="stylesheet" href="style.css?v=96">
+  <link rel="stylesheet" href="style.css?v=98">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -244,17 +243,6 @@
     </article>
   </div>
 
-  <dialog id="keyDialog">
-    <form method="dialog" id="keyForm">
-      <h3>Clé API TMDB</h3>
-      <p class="muted">Colle ta clé API (v3) ou ton jeton d'accès en lecture (v4). Elle reste uniquement dans ce navigateur.</p>
-      <input id="keyInput" type="text" autocomplete="off" spellcheck="false" placeholder="ex. 3f1c…" required>
-      <p id="keyError" class="error" hidden></p>
-      <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Obtenir une clé gratuite →</a>
-      <button type="submit" class="btn">Enregistrer</button>
-    </form>
-  </dialog>
-
   <dialog id="importDialog" class="import">
     <button class="icon-btn dialog-close" data-imp-close aria-label="Fermer">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -377,6 +365,7 @@
     <div class="set-card">
       <div class="set-row"><span class="set-l"><b id="setName"></b><small id="setEmail"></small></span></div>
       <div class="set-row"><span class="set-l">Pseudo<small id="setPseudo"></small></span><button id="pseudoBtn" class="set-act">Choisir</button></div>
+      <button id="logoutAllBtn" class="set-row set-link">Déconnecter mes autres appareils<span aria-hidden="true">›</span></button>
     </div>
 
     <h4 class="set-h">Mes données</h4>
@@ -411,7 +400,6 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="config.js" onerror="this.remove()"></script>
-  <script src="app.js?v=96"></script>
+  <script src="app.js?v=98"></script>
 </body>
 </html>

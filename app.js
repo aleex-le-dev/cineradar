@@ -1,6 +1,7 @@
 // ---------- Config ----------
-const APP_VERSION = 96;                    // affichée dans le menu du compte
-const API = 'https://api.themoviedb.org/3';
+const APP_VERSION = 98;                    // affichée dans le menu du compte
+// TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
+const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
 const YEAR_FROM_DEFAULT = 2000;           // curseur « Années » : début par défaut
@@ -38,9 +39,11 @@ const store = {
   },
 };
 
+// ancienne clé TMDB gardée dans le navigateur (avant le relais du serveur) : effacée
+try { localStorage.removeItem('cineradar.key'); } catch { /* stockage indisponible */ }
+
 const state = {
   type: store.get('type', 'movie'),
-  key: store.get('key', '') || (window.CINERADAR_CONFIG?.tmdbKey ?? ''),
   lists: { movie: [], tv: [] },
   user: null,                     // compte Google connecté (null = mode local)
   reco: store.get('reco', {}),   // "movie:123" -> { t, items }
@@ -74,7 +77,7 @@ const el = {
   q: $('#q'), clearQ: $('#clearQ'), results: $('#results'), home: $('#home'),
   myList: $('#myList'), listCount: $('#listCount'), reco: $('#reco'), genres: $('#genres'), filters: $('#filters'),
   sheet: $('#sheet'), sheetBody: $('#sheetBody'), toast: $('#toast'),
-  keyDialog: $('#keyDialog'), keyForm: $('#keyForm'), keyInput: $('#keyInput'), keyError: $('#keyError'),
+
   imp: $('#importDialog'), impFile: $('#impFile'), impInfo: $('#impInfo'), impProfile: $('#impProfile'),
   impGo: $('#impGo'), impBar: $('#impBar'), impStatus: $('#impStatus'), impResult: $('#impResult'),
   auth: $('#auth'), gBtn: $('#gBtn'), authError: $('#authError'),
@@ -156,18 +159,15 @@ function pump() {
 
 function tmdb(path, params = {}, { priority = false } = {}) {
   return enqueue(async () => {
-    const url = new URL(API + path);
+    const url = new URL(API, location.href);
+    url.searchParams.set('p', path);
     url.searchParams.set('language', LANG);
     for (const [p, v] of Object.entries(params)) url.searchParams.set(p, v);
     const headers = { accept: 'application/json' };
-    // Jeton v4 (long JWT) => header Bearer ; clé v3 => paramètre d'URL
-    if (state.key.length > 40) headers.Authorization = 'Bearer ' + state.key;
-    else url.searchParams.set('api_key', state.key);
 
     for (let attempt = 0; ; attempt++) {
       const res = await fetch(url, { headers });
       if (res.status === 429 && attempt < 3) { await sleep(1000 * (attempt + 1)); continue; }
-      if (res.status === 401) { askKey('Clé refusée par TMDB.'); throw new Error('401'); }
       if (!res.ok) throw new Error('TMDB ' + res.status);
       return res.json();
     }
@@ -2501,36 +2501,6 @@ el.imp.addEventListener('click', (e) => {
 // Paramètres → « Importer mon historique Netflix » (aussi proposé quand Ma liste est vide)
 $('#importBtn').addEventListener('click', () => { $('#settingsDialog').close(); openImport(); });
 
-// ---------- Clé API ----------
-function askKey(error = '') {
-  el.keyInput.value = state.key;
-  el.keyError.textContent = error;
-  el.keyError.hidden = !error;
-  if (!el.keyDialog.open) el.keyDialog.showModal();
-}
-
-el.keyForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const key = el.keyInput.value.trim();
-  try {
-    const url = new URL(API + '/authentication');
-    const headers = {};
-    if (key.length > 40) headers.Authorization = 'Bearer ' + key;
-    else url.searchParams.set('api_key', key);
-    const res = await fetch(url, { headers });
-    if (!res.ok) throw new Error();
-  } catch {
-    el.keyError.textContent = 'Clé invalide, vérifie-la.';
-    el.keyError.hidden = false;
-    return;
-  }
-  state.key = key;
-  store.set('key', key);
-  el.keyDialog.close();
-  toast('Clé enregistrée');
-  startApp();
-});
-
 // ---------- Fenêtre de confirmation (remplace confirm() du navigateur) ----------
 function askConfirm({ title, text, ok }) {
   const dlg = $('#confirmDialog');
@@ -2841,7 +2811,8 @@ async function enter(user) {
   booting = false;
   if (hasOutbox()) flushLists(); // modifiés pendant le démarrage
   restoreNav();
-  if (state.key) autoClassify();
+  autoClassify();
+  if (state.user && fr.list === null) loadFriends(); // demandes d'ami : pastille sur l'onglet « Amis »
   setTimeout(offerInstall, 4000); // proposition d'installer l'appli, sans gêner l'arrivée
   initPush();
   pullPrefs();
@@ -2939,6 +2910,22 @@ $('#exportBtn').addEventListener('click', async () => {
   }
 });
 
+// Sécurité : ferme toutes les sessions ouvertes ailleurs (téléphone perdu, ordinateur partagé…)
+$('#logoutAllBtn').addEventListener('click', async () => {
+  const ok = await askConfirm({
+    title: 'Déconnecter tes autres appareils ?',
+    text: 'Tous tes autres appareils et navigateurs seront déconnectés de Popcorn. Celui-ci reste connecté.',
+    ok: 'Déconnecter',
+  });
+  if (!ok) return;
+  try {
+    await api('logout-all', {});
+    toast('Autres appareils déconnectés');
+  } catch (err) {
+    toast(err.status === 0 ? 'Hors ligne : réessaie plus tard' : err.message || 'Impossible pour le moment');
+  }
+});
+
 // RGPD : supprimer définitivement son compte et sa liste
 $('#deleteBtn').addEventListener('click', async () => {
   el.userMenu.hidden = true;
@@ -2978,7 +2965,6 @@ let appStarted = false;
 function startApp() {
   appStarted = true;
   render();
-  if (!state.key) return askKey();
   loadGenres();
   // charge les recos manquantes : catégorie active d'abord
   const other = state.type === 'movie' ? 'tv' : 'movie';
@@ -3520,14 +3506,25 @@ async function loadFriends() {
   try {
     const r = await api('friends');
     fr.list = r.friends || [];
+    fr.requests = r.requests || [];
     fr.error = '';
+    syncFriendBadge();
   } catch (e) { if (!fr.list) fr.error = e.status === 0 ? 'Hors ligne : impossible de charger tes amis.' : e.message; }
   fr.loading = false;
   if (state.view === 'friends') render();
 }
+// pastille sur l'onglet « Amis » : demandes d'ami en attente
+function syncFriendBadge() {
+  const n = fr.requests?.length || 0;
+  const tab = document.querySelector('.tab[data-view="friends"]');
+  if (!tab) return;
+  tab.classList.toggle('has-req', n > 0);
+  tab.setAttribute('aria-label', n ? `Amis : ${n} demande${n > 1 ? 's' : ''}` : 'Amis');
+}
 async function openFriend(pseudo) {
-  fr.open = pseudo;
   const f = fr.list?.find((x) => x.pseudo === pseudo);
+  if (f && f.mutual === false) return toast(`En attente : ${pseudo} doit t'ajouter aussi`);
+  fr.open = pseudo;
   fr.type = f && !f.movie && f.tv ? 'tv' : 'movie';
   pushLayer('friend');
   renderFriends();
@@ -3551,13 +3548,15 @@ function renderFriends() {
   if (fr.open) return renderFriend();
   const me = state.user?.pseudo;
   const rows = (fr.list || []).map((f) => `
-    <div class="fr-row">
+    <div class="fr-row ${f.mutual === false ? 'pending' : ''}">
       <button class="fr-open" data-friend="${esc(f.pseudo)}">
         <span class="fr-av" aria-hidden="true">${esc(f.pseudo[0].toUpperCase())}</span>
-        <span class="fr-txt"><b>${esc(f.pseudo)}</b><small>${f.movie || f.tv
+        <span class="fr-txt"><b>${esc(f.pseudo)}</b><small>${f.mutual === false
+          ? `En attente : ${esc(f.pseudo)} doit t'ajouter aussi`
+          : f.movie || f.tv
           ? `${plural(f.movie, 'film aimé', 'films aimés')} · ${plural(f.tv, 'série aimée', 'séries aimées')}`
           : 'Pas encore de titre aimé'}</small></span>
-        <span class="fr-go" aria-hidden="true">›</span>
+        <span class="fr-go" aria-hidden="true">${f.mutual === false ? ICON.clock : '›'}</span>
       </button>
       <button class="fr-del" data-fr-del="${esc(f.pseudo)}" aria-label="Retirer ${esc(f.pseudo)} de mes amis" title="Retirer">${ICON.x}</button>
     </div>`).join('');
@@ -3568,9 +3567,18 @@ function renderFriends() {
       <button class="btn" type="submit">Ajouter</button>
     </form>
     ${fr.error ? `<p class="error">${esc(fr.error)}</p>` : ''}
+    ${fr.requests?.length ? `<h3 class="fr-h">Demandes</h3><div class="fr-list fr-reqs">${fr.requests.map((p) => `
+      <div class="fr-row req">
+        <span class="fr-open">
+          <span class="fr-av" aria-hidden="true">${esc(p[0].toUpperCase())}</span>
+          <span class="fr-txt"><b>${esc(p)}</b><small>t'a ajouté : ajoute-le aussi pour voir vos j'aime</small></span>
+        </span>
+        <button class="btn fr-accept" data-fr-accept="${esc(p)}">Ajouter</button>
+        <button class="fr-del" data-fr-ignore="${esc(p)}" aria-label="Ignorer la demande de ${esc(p)}" title="Ignorer">${ICON.x}</button>
+      </div>`).join('')}</div>${fr.list?.length ? '<h3 class="fr-h">Mes amis</h3>' : ''}` : ''}
     ${fr.list === null && !fr.error ? '<p class="muted fr-empty">Chargement…</p>'
       : fr.list?.length ? `<div class="fr-list">${rows}</div>`
-      : fr.list ? `<p class="muted fr-empty">Ajoute un ami avec son pseudo pour voir les films et séries qu'il a aimés.</p>` : ''}`);
+      : fr.list ? `<p class="muted fr-empty">Ajoute un ami avec son pseudo. Quand il t'aura ajouté aussi, vous verrez les films et séries que l'autre a aimés.</p>` : ''}`);
 }
 function renderFriend() {
   const p = fr.open;
@@ -3610,6 +3618,17 @@ fr.el.addEventListener('click', (e) => {
   if (t) { fr.type = t.dataset.frType; return renderFriends(); }
   const o = e.target.closest('[data-friend]');
   if (o) return openFriend(o.dataset.friend);
+  const acc = e.target.closest('[data-fr-accept]');
+  if (acc) return addFriend(acc.dataset.frAccept);
+  const ign = e.target.closest('[data-fr-ignore]');
+  if (ign) {
+    const p = ign.dataset.frIgnore;
+    fr.requests = fr.requests.filter((x) => x !== p);
+    syncFriendBadge();
+    renderFriends();
+    api('friend-ignore', { pseudo: p }).catch(() => toast('Hors ligne : réessaie plus tard'));
+    return toast(`Demande de ${p} ignorée`);
+  }
   const del = e.target.closest('[data-fr-del]');
   if (del) {
     const p = del.dataset.frDel;
@@ -3627,16 +3646,22 @@ fr.el.addEventListener('submit', async (e) => {
   const p = input.value.trim();
   if (!p) return input.focus();
   if (p.toLowerCase() === state.user?.pseudo?.toLowerCase()) return toast("C'est ton propre pseudo");
+  addFriend(p);
+});
+// ajout (formulaire ou « Ajouter » d'une demande) : visible des deux côtés seulement si c'est réciproque
+async function addFriend(p) {
   try {
     const f = await api('friend-add', { pseudo: p });
     fr.list = [...(fr.list || []).filter((x) => x.pseudo !== f.pseudo), f];
+    fr.requests = (fr.requests || []).filter((x) => x.toLowerCase() !== f.pseudo.toLowerCase());
     fr.error = '';
+    syncFriendBadge();
     renderFriends();
-    toast(`${f.pseudo} ajouté à tes amis`);
+    toast(f.mutual === false ? `Demande envoyée : ${f.pseudo} doit t'ajouter aussi` : `${f.pseudo} ajouté à tes amis`);
   } catch (err) {
     toast(err.status === 0 ? 'Hors ligne : réessaie plus tard' : err.message);
   }
-});
+}
 
 // ---------- Ordinateur : infos au survol d'une affiche (résumé, genres, où regarder) ----------
 // Seulement avec une souris : sur mobile, rien ne change (le toucher ouvre la fiche).

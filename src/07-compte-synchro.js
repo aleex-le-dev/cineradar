@@ -263,7 +263,8 @@ async function enter(user) {
   booting = false;
   if (hasOutbox()) flushLists(); // modifiés pendant le démarrage
   restoreNav();
-  if (state.key) autoClassify();
+  autoClassify();
+  if (state.user && fr.list === null) loadFriends(); // demandes d'ami : pastille sur l'onglet « Amis »
   setTimeout(offerInstall, 4000); // proposition d'installer l'appli, sans gêner l'arrivée
   initPush();
   pullPrefs();
@@ -361,6 +362,22 @@ $('#exportBtn').addEventListener('click', async () => {
   }
 });
 
+// Sécurité : ferme toutes les sessions ouvertes ailleurs (téléphone perdu, ordinateur partagé…)
+$('#logoutAllBtn').addEventListener('click', async () => {
+  const ok = await askConfirm({
+    title: 'Déconnecter tes autres appareils ?',
+    text: 'Tous tes autres appareils et navigateurs seront déconnectés de Popcorn. Celui-ci reste connecté.',
+    ok: 'Déconnecter',
+  });
+  if (!ok) return;
+  try {
+    await api('logout-all', {});
+    toast('Autres appareils déconnectés');
+  } catch (err) {
+    toast(err.status === 0 ? 'Hors ligne : réessaie plus tard' : err.message || 'Impossible pour le moment');
+  }
+});
+
 // RGPD : supprimer définitivement son compte et sa liste
 $('#deleteBtn').addEventListener('click', async () => {
   el.userMenu.hidden = true;
@@ -400,7 +417,6 @@ let appStarted = false;
 function startApp() {
   appStarted = true;
   render();
-  if (!state.key) return askKey();
   loadGenres();
   // charge les recos manquantes : catégorie active d'abord
   const other = state.type === 'movie' ? 'tv' : 'movie';

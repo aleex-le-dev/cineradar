@@ -1926,6 +1926,19 @@ dialog.plats { width: min(92vw, 420px); margin: auto; }
 .fr-del:hover, .fr-del:active { color: var(--accent); background: #ff4d5a18; }
 .fr-del svg { width: 16px; height: 16px; }
 .fr-empty { padding: 18px 2px; line-height: 1.5; }
+/* ami pas encore réciproque, demandes reçues */
+.fr-row.pending .fr-av { background: var(--surface-2); color: var(--muted); }
+.fr-row.pending .fr-go svg { width: 18px; height: 18px; }
+.fr-h { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 8px; }
+.fr-reqs { margin-bottom: 6px; }
+.fr-row.req .fr-open { border-color: #ff4d5a55; }
+.fr-accept { flex: none; width: auto; height: 40px; margin: 0; padding: 0 14px; }
+/* pastille « demande d'ami » sur l'onglet Amis */
+.tab.has-req { position: relative; }
+.tab.has-req::after {
+  content: ""; position: absolute; top: 6px; right: calc(50% - 18px); width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--bg, #0b0b0e);
+}
 .fr-seg { margin-bottom: 10px; }
 .fr-sub { font-size: 14px; margin-bottom: 16px; }
 .fr-both {

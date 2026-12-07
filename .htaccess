@@ -1,0 +1,19 @@
+# Popcorn : en-têtes de sécurité (Apache, mod_headers)
+<IfModule mod_headers.c>
+  # HTTPS obligatoire pendant un an (le navigateur refuse ensuite toute version non chiffrée)
+  Header always set Strict-Transport-Security "max-age=31536000"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+  # le site ne peut pas être affiché dans une page d'un autre site (piège à clics)
+  Header always set X-Frame-Options "DENY"
+  # Origine de chaque ressource autorisée ; tout le reste est bloqué (protège contre l'injection de scripts).
+  #  - script inline autorisé par son empreinte : choix du thème avant l'affichage (index.html)
+  #  - Google : connexion ; YouTube : bandes-annonces ; image.tmdb.org : affiches
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client 'sha256-D7nn+FwIFM5uWpY28Wf+NWQ7Qzd0mGOedgdSoc8w8Tg='; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://image.tmdb.org https://i.ytimg.com https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com/gsi/ https://image.tmdb.org https://i.ytimg.com; frame-src https://accounts.google.com/gsi/ https://www.youtube-nocookie.com; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+</IfModule>
+
+# fichiers privés : jamais servis (clé TMDB, identifiants, scripts de mise en ligne)
+<FilesMatch "^(config\.js|api-config(\.example)?\.php|deploy\.sh|build\.cjs|README\.md|\.env.*)$">
+  Require all denied
+</FilesMatch>

@@ -199,36 +199,6 @@ el.imp.addEventListener('click', (e) => {
 // Paramètres → « Importer mon historique Netflix » (aussi proposé quand Ma liste est vide)
 $('#importBtn').addEventListener('click', () => { $('#settingsDialog').close(); openImport(); });
 
-// ---------- Clé API ----------
-function askKey(error = '') {
-  el.keyInput.value = state.key;
-  el.keyError.textContent = error;
-  el.keyError.hidden = !error;
-  if (!el.keyDialog.open) el.keyDialog.showModal();
-}
-
-el.keyForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const key = el.keyInput.value.trim();
-  try {
-    const url = new URL(API + '/authentication');
-    const headers = {};
-    if (key.length > 40) headers.Authorization = 'Bearer ' + key;
-    else url.searchParams.set('api_key', key);
-    const res = await fetch(url, { headers });
-    if (!res.ok) throw new Error();
-  } catch {
-    el.keyError.textContent = 'Clé invalide, vérifie-la.';
-    el.keyError.hidden = false;
-    return;
-  }
-  state.key = key;
-  store.set('key', key);
-  el.keyDialog.close();
-  toast('Clé enregistrée');
-  startApp();
-});
-
 // ---------- Fenêtre de confirmation (remplace confirm() du navigateur) ----------
 function askConfirm({ title, text, ok }) {
   const dlg = $('#confirmDialog');

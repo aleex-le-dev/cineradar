@@ -1,15 +1,15 @@
 // Popcorn : cache hors ligne pour aller plus vite sur mobile
 //  - images TMDB : cache d'abord (elles ne changent jamais), 800 max
-//  - réponses de l'API TMDB : affichage immédiat du cache puis mise à jour en arrière-plan, 600 max
+//  - réponses TMDB (relais tmdb.php) : affichage immédiat du cache puis mise à jour en arrière-plan, 600 max
 //  - fichiers du site : réseau d'abord (les mises à jour s'affichent tout de suite), cache si hors ligne
 //  - api.php (compte, listes) et connexion Google : jamais mis en cache
-const VERSION = 'v96';
+const VERSION = 'v98';
 // affiches et réponses TMDB : caches gardés d'une version à l'autre (rien à recharger après une mise à jour)
 const IMG_CACHE = 'cr-img';
 const API_CACHE = 'cr-api';
 const APP_CACHE = 'cr-app-' + VERSION;
 const LIMITS = { [IMG_CACHE]: 800, [API_CACHE]: 600 };
-const APP_FILES = ['./', 'index.html', 'style.css', 'app.js', 'config.js'];
+const APP_FILES = ['./', 'index.html', 'style.css', 'app.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(APP_CACHE).then((c) => c.addAll(APP_FILES)).catch(() => {}).then(() => self.skipWaiting()));
@@ -77,7 +77,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
 
   if (url.hostname === 'image.tmdb.org') return e.respondWith(cacheFirst(req).catch(() => fetch(req)));
-  if (url.hostname === 'api.themoviedb.org') return e.respondWith(staleWhileRevalidate(e));
+  // relais TMDB du serveur (tmdb.php) : réponse en cache tout de suite, mise à jour en arrière-plan
+  if (url.origin === self.location.origin && url.pathname.endsWith('/tmdb.php')) return e.respondWith(staleWhileRevalidate(e));
   if (url.origin === self.location.origin && !url.pathname.endsWith('.php')) return e.respondWith(networkFirst(req));
   // tout le reste (Google, api.php…) passe normalement par le réseau
 });

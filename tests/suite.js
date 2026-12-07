@@ -302,10 +302,29 @@
     $1('[data-fr-del="Pandou"]').click();
     await wait(200);
     check('ami retiré', !SRV.friends.length && !$1('.fr-row'));
+    // amis réciproques : demande reçue (Zoé m'a ajouté), ami en attente (Max ne m'a pas ajouté)
+    SRV.requests = ['Zoe']; SRV.friends = ['Max'];
+    fr.list = null; await loadFriends(); renderNow();
+    check('demande d’ami affichée, pastille sur l’onglet', $1('[data-fr-accept="Zoe"]') && $1('.tab[data-view="friends"]').classList.contains('has-req'));
+    check('ami pas encore réciproque : en attente, liste fermée', $1('.fr-row.pending [data-friend="Max"]') && /doit t'ajouter/.test($1('.fr-row.pending').textContent));
+    $1('[data-friend="Max"]').click(); renderNow();
+    check('ami en attente : sa liste ne s’ouvre pas', !fr.open && /En attente/.test(el.toast.textContent));
+    $1('[data-fr-ignore="Zoe"]').click(); await wait(100); renderNow();
+    check('demande ignorée', !$1('[data-fr-accept]') && !SRV.requests.length && !$1('.tab[data-view="friends"]').classList.contains('has-req'));
+    SRV.friends = []; fr.list = null; await loadFriends(); renderNow();
     $1('.tab[data-type="movie"]').click();
     await wait(300);
     renderNow();
     check('onglet Films : page Amis masquée', $1('#friends').hidden && !el.home.hidden);
+
+    // --- Paramètres : déconnecter les autres appareils (confirmation simulée : la fenêtre
+    // de confirmation ne se ferme pas toujours dans Chrome sans fenêtre)
+    { const realAsk = askConfirm; let asked = '';
+      askConfirm = async (o) => { asked = o.title; return true; };
+      $1('#logoutAllBtn').click();
+      await wait(300);
+      askConfirm = realAsk;
+      check('« Déconnecter mes autres appareils »', /autres appareils/.test(asked) && SRV.logoutAll === 1 && /Autres appareils/.test(el.toast.textContent), [asked, SRV.logoutAll, el.toast.textContent].join(' / ')); }
 
     // --- ordinateur : infos au survol d'une affiche
     state.index.set(k(27205, 'movie'), { id: 27205, title: 'Inception', year: '2010', poster: null, vote: 8.4, genres: [28], overview: 'Un voleur…' });

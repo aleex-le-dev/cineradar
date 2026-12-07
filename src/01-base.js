@@ -1,6 +1,7 @@
 // ---------- Config ----------
-const APP_VERSION = 96;                    // affichée dans le menu du compte
-const API = 'https://api.themoviedb.org/3';
+const APP_VERSION = 98;                    // affichée dans le menu du compte
+// TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
+const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
 const YEAR_FROM_DEFAULT = 2000;           // curseur « Années » : début par défaut
@@ -38,9 +39,11 @@ const store = {
   },
 };
 
+// ancienne clé TMDB gardée dans le navigateur (avant le relais du serveur) : effacée
+try { localStorage.removeItem('cineradar.key'); } catch { /* stockage indisponible */ }
+
 const state = {
   type: store.get('type', 'movie'),
-  key: store.get('key', '') || (window.CINERADAR_CONFIG?.tmdbKey ?? ''),
   lists: { movie: [], tv: [] },
   user: null,                     // compte Google connecté (null = mode local)
   reco: store.get('reco', {}),   // "movie:123" -> { t, items }
@@ -74,7 +77,7 @@ const el = {
   q: $('#q'), clearQ: $('#clearQ'), results: $('#results'), home: $('#home'),
   myList: $('#myList'), listCount: $('#listCount'), reco: $('#reco'), genres: $('#genres'), filters: $('#filters'),
   sheet: $('#sheet'), sheetBody: $('#sheetBody'), toast: $('#toast'),
-  keyDialog: $('#keyDialog'), keyForm: $('#keyForm'), keyInput: $('#keyInput'), keyError: $('#keyError'),
+
   imp: $('#importDialog'), impFile: $('#impFile'), impInfo: $('#impInfo'), impProfile: $('#impProfile'),
   impGo: $('#impGo'), impBar: $('#impBar'), impStatus: $('#impStatus'), impResult: $('#impResult'),
   auth: $('#auth'), gBtn: $('#gBtn'), authError: $('#authError'),
@@ -156,18 +159,15 @@ function pump() {
 
 function tmdb(path, params = {}, { priority = false } = {}) {
   return enqueue(async () => {
-    const url = new URL(API + path);
+    const url = new URL(API, location.href);
+    url.searchParams.set('p', path);
     url.searchParams.set('language', LANG);
     for (const [p, v] of Object.entries(params)) url.searchParams.set(p, v);
     const headers = { accept: 'application/json' };
-    // Jeton v4 (long JWT) => header Bearer ; clé v3 => paramètre d'URL
-    if (state.key.length > 40) headers.Authorization = 'Bearer ' + state.key;
-    else url.searchParams.set('api_key', state.key);
 
     for (let attempt = 0; ; attempt++) {
       const res = await fetch(url, { headers });
       if (res.status === 429 && attempt < 3) { await sleep(1000 * (attempt + 1)); continue; }
-      if (res.status === 401) { askKey('Clé refusée par TMDB.'); throw new Error('401'); }
       if (!res.ok) throw new Error('TMDB ' + res.status);
       return res.json();
     }
