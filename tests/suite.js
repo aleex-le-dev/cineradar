@@ -288,7 +288,7 @@
     $1('[data-friend="Pandou"]').click();
     await wait(400);
     renderNow();
-    check("films aimés de l'ami, en commun signalé", $1('#frTitle').textContent === 'Pandou' && $1('#frBody .tile .name')?.textContent === 'Inception' && $1('#frBody .fr-both'));
+    check("films aimés de l'ami : en commun d'abord, et signalé", $1('#frTitle').textContent === 'Pandou' && $1('#frBody .tile .name')?.textContent === 'Inception' && $1('#frBody .fr-both'));
     $1('[data-fr-type="tv"]').click();
     $1('#frBody [data-status="todo"]').click();
     await wait(100);

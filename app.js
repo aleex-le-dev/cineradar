@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 98;                    // affichée dans le menu du compte
+const APP_VERSION = 99;                    // affichée dans le menu du compte
 // TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
 const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
@@ -3585,8 +3585,10 @@ function renderFriend() {
   const d = fr.data.get(p);
   fr.title.textContent = p;
   if (!d) return setHTML(fr.body, fr.error ? `<p class="error">${esc(fr.error)}</p>` : '<p class="muted fr-empty">Chargement…</p>');
-  const all = [...(d[fr.type] || [])].sort((a, b) => (b.vote || 0) - (a.vote || 0));
   const mineOf = (i) => state.lists[fr.type].find((x) => x.id === i.id);
+  // aimés en commun d'abord, puis les mieux notés
+  const common = (i) => (likeOf(mineOf(i) || {}) === 1 ? 1 : 0);
+  const all = [...(d[fr.type] || [])].sort((a, b) => common(b) - common(a) || (b.vote || 0) - (a.vote || 0));
   const both = all.filter((i) => likeOf(mineOf(i) || {}) === 1).length;
   const items = all; // tous ses titres aimés (vus + « J'ai aimé »), sans filtre
   const tiles = items.map((item) => {

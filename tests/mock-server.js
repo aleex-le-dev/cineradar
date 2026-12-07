@@ -51,7 +51,8 @@ window.SRV = {
     }
     if (a === 'friend-del') { SRV.friends = SRV.friends.filter((p) => p !== body.pseudo); return reply({ ok: true }); }
     if (a.startsWith('friend&')) return reply({
-      movie: [{ id: 27205, title: 'Inception', year: '2010', poster: null, vote: 8.4, votes: 1, genres: [28] }],
+      // Le Parrain : mieux noté, mais pas aimé par moi → après Inception (aimé en commun)
+      movie: [{ id: 238, title: 'Le Parrain', year: '1972', poster: null, vote: 8.7, votes: 1, genres: [18] }, { id: 27205, title: 'Inception', year: '2010', poster: null, vote: 8.4, votes: 1, genres: [28] }],
       tv: [{ id: 1396, title: 'Breaking Bad', year: '2008', poster: null, vote: 8.9, votes: 1, genres: [18] }],
     });
     if (a === 'lists') return reply({ ...structuredClone(SRV.lists), now: Date.now() });

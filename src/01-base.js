@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 98;                    // affichée dans le menu du compte
+const APP_VERSION = 99;                    // affichée dans le menu du compte
 // TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
 const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
