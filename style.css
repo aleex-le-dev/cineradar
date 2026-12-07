@@ -494,7 +494,8 @@ dialog a { display: inline-block; margin-top: 12px; color: var(--muted); font-si
   pointer-events: none;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-.toast.has-action { display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 16px; }
+.toast-msg { display: block; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.toast.has-action { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; max-width: calc(100vw - 24px); }
 .toast.show.has-action { pointer-events: auto; }
 .toast button {
   flex-shrink: 0;

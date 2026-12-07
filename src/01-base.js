@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 94;                    // affichée dans le menu du compte
+const APP_VERSION = 95;                    // affichée dans le menu du compte
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'fr-FR';
@@ -107,8 +107,11 @@ function norm(m) {
 }
 
 let toastTimer;
+// titre raccourci dans les messages : la fin du message (et « Annuler ») reste lisible sur mobile
+const shortTitle = (t = '') => (t.length > 24 ? t.slice(0, 22).trimEnd() + '…' : t);
 function toast(msg, action = null) {
-  el.toast.replaceChildren(msg);
+  // message dans son propre bloc : coupé par « … » s'il est long, le bouton d'action reste visible
+  el.toast.replaceChildren(Object.assign(document.createElement('span'), { className: 'toast-msg', textContent: msg }));
   el.toast.classList.toggle('has-action', !!action);
   if (action) {
     // bouton d'action (ex. « Annuler ») : le message reste plus longtemps
@@ -118,7 +121,7 @@ function toast(msg, action = null) {
   }
   el.toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.toast.classList.remove('show'), action ? 6000 : 1800);
+  toastTimer = setTimeout(() => el.toast.classList.remove('show'), action ? 8000 : 1800);
 }
 
 // Annuler une suppression : les titres reviennent avec leur classement (date de modification récente,
@@ -273,14 +276,14 @@ function quickLike(id, like, type) {
   item.u = stamp();
   saveLists();
   render();
-  toast(`« ${item.title} » : déjà vu · ${like > 0 ? 'j’ai aimé' : 'pas aimé'}`, undoAction(id, type, snap, item.title));
+  toast(`« ${shortTitle(item.title)} » : déjà vu · ${like > 0 ? 'j’ai aimé' : 'pas aimé'}`, undoAction(id, type, snap, item.title));
 }
 function chooseStatus(id, status, type) {
   if (inList(id, type)) return setStatus(id, status, type);
   const item = state.index.get(k(id, type));
   if (!item) return;
   add({ ...item, status }, type, { silent: true });
-  toast(`« ${item.title} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`, undoAction(id, type, null, item.title));
+  toast(`« ${shortTitle(item.title)} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`, undoAction(id, type, null, item.title));
   offerPush();
 }
 
@@ -312,7 +315,7 @@ function undoClass(id, type, snap, title) {
     if (item) setHTML($('#sheetActions'), sheetActions(item, type));
     setHTML($('#sheetMine'), mineHTML(id, type));
   }
-  toast(`« ${title} » : annulé`);
+  toast(`« ${shortTitle(title)} » : annulé`);
 }
 
 // Classement rapide d'un titre de Ma liste : « À voir » / « Déjà vu »
@@ -325,7 +328,7 @@ function setStatus(id, status, type = state.type) {
   item.u = stamp(); // date de modification : la plus récente gagne entre les appareils
   saveLists();
   render();
-  toast(`« ${item.title} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}`, undoAction(id, type, snap, item.title));
+  toast(`« ${shortTitle(item.title)} » : ${item.status === 'seen' ? 'déjà vu' : 'à voir'}`, undoAction(id, type, snap, item.title));
 }
 
 // Titre importé de Netflix mais déjà présent : icône Netflix + « Déjà vu » s'il n'était pas classé
