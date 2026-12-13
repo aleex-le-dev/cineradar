@@ -1,3 +1,5 @@
+![Bannière de 🍿 POPCORN](docs/banniere.png)
+
 <div align="center">
 
 <img src="favicon.svg" width="72" alt="">
