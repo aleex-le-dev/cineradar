@@ -580,6 +580,32 @@ function restoreNav() {
 boot();
 
 // ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
+// Toucher un morceau de la phrase ouvre le panneau sur ce seul réglage
+const filterDlg = $('#filterDialog');
+const FP_TITLE = { genre: 'Quel genre ?', years: 'De quelles années ?', opts: 'Quelles conditions ?', sort: 'Dans quel ordre ?' };
+el.filters.addEventListener('click', (e) => {
+  const part = e.target.closest('[data-fp]')?.dataset.fp;
+  if (!part) return;
+  $('#fdTitle').textContent = FP_TITLE[part];
+  filterDlg.querySelectorAll('[data-part]').forEach((n) => { n.hidden = n.dataset.part !== part; });
+  filterDlg.showModal();
+  filterDlg.focus(); // pas de cercle de focus sur le premier choix
+});
+filterDlg.addEventListener('click', (e) => {
+  if (e.target === filterDlg) return filterDlg.close(); // à côté du panneau
+  const chip = e.target.closest('[data-genre]'), sortBtn = e.target.closest('[data-sort]');
+  if (!chip && !sortBtn) return;
+  if (chip) {
+    const v = chip.dataset.genre;
+    state.genre[state.type] = v === TRUE_STORY ? v : v ? +v : null;
+  } else {
+    state.filters.sort = sortBtn.dataset.sort;
+    store.set('filters', state.filters);
+  }
+  state.recoLimit = RECO_PAGE;
+  filterDlg.close(); // un seul choix possible : le panneau se referme tout seul
+  render();
+});
 // Curseur « Années » : les deux poignées ne se croisent pas ; aux extrémités = sans limite
 for (const id of ['#yrFrom', '#yrTo']) {
   $(id).addEventListener('input', (e) => {

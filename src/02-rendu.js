@@ -158,8 +158,6 @@ function renderPage() {
   // Titre sélectionné : aucun filtre, uniquement des recommandations de sa catégorie principale
   const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
   const genreLoading = !!sel && selGenre === undefined;
-  $('#filters .sort-switch').hidden = !!sel; // équivalents : tri par note uniquement
-  $('#yearRange').hidden = !!sel;
   // sous-titre seulement pour les équivalents d'un titre : sa catégorie
   const subGenre = sel && selGenre && state.genreNames[selGenre];
   $('#recoSub').hidden = !subGenre;
@@ -224,7 +222,6 @@ function renderPage() {
   if (g && !isTrue && !counts.has(g)) state.genre[type] = null;
   const current = sel ? null : state.genre[type];
   const trueCount = all.filter((r) => trueStory(r) === true).length;
-  el.genres.hidden = !!sel || !all.length;
   setHTML(el.genres, `<button class="chip ${current ? '' : 'on'}" data-genre="">Tout <span>${all.length}</span></button>`
     + `<button class="chip ${isTrue ? 'on' : ''}" data-genre="${TRUE_STORY}">Histoire vraie${trueCount ? ` <span>${trueCount}</span>` : ''}</button>`
     + [...counts].sort((a, b) => b[1] - a[1]).map(([id, n]) =>
@@ -232,6 +229,8 @@ function renderPage() {
   const reco = isTrue
     ? all.filter((r) => trueStory(r) === true)
     : current ? all.filter((r) => r.genres?.includes(current)) : all;
+
+  renderPhrase({ sel, f, genre: isTrue ? 'Histoire vraie' : state.genreNames[current], n: reco.length });
 
   const loading = sel ? genreLoading || state.pending.has(k(sel.id)) : [...state.pending].some((p) => p.startsWith(type + ':'));
   const checkingNote = checking ? `<p class="checking muted">${checkingWhat}</p>` : '';
@@ -253,6 +252,24 @@ function renderPage() {
           : 'Pas encore de recommandations pour ces titres.')
       : 'Ajoute des films et séries que tu aimes avec la recherche en haut : tes recommandations apparaîtront ici.'}</div>`);
   }
+}
+
+// Filtres en une phrase : « Je veux voir tous les films de 2000 à 2026, en français, les mieux notés d'abord »
+function renderPhrase({ sel, f, genre, n }) {
+  const tv = state.type === 'tv', what = tv ? 'séries' : 'films';
+  const from = $('#yrFrom').value, to = $('#yrTo').value;
+  const text = {
+    genre: genre ? `les ${what} « ${genre} »` : `${tv ? 'toutes' : 'tous'} les ${what}`,
+    years: $('#yrText').textContent === 'Toutes' ? 'de toutes les années' : from === to ? `de ${from}` : `de ${from} à ${to}`,
+    opts: [f.frOnly ? 'en français' : 'toutes langues', f.mine && 'sur mes plateformes', f.noAnime && 'sans animés'].filter(Boolean).join(', '),
+    sort: { vote: `les mieux ${tv ? 'notées' : 'notés'}`, year: `les plus ${tv ? 'récentes' : 'récents'}`, reco: `les plus ${tv ? 'recommandées' : 'recommandés'}` }[state.filters.sort] + ' d’abord',
+  };
+  $('#phLead').textContent = sel ? 'Uniquement' : 'Je veux voir';
+  for (const b of el.filters.querySelectorAll('[data-fp]')) {
+    b.hidden = !!sel && b.dataset.fp !== 'opts'; // équivalents d'un titre : langue et plateformes seulement
+    if (b.textContent !== text[b.dataset.fp]) b.textContent = text[b.dataset.fp];
+  }
+  $('#fdOk').textContent = n ? `Voir ${n > 1 ? `les ${n} ${what}` : tv ? 'la série' : 'le film'}` : 'Fermer';
 }
 
 function renderResults() {

@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="dns-prefetch" href="https://image.tmdb.org">
   <script>try { if (localStorage.getItem('cineradar.theme') === '"light"') { document.documentElement.dataset.theme = 'light'; document.querySelector('meta[name="theme-color"]').content = '#f4f4f7'; } } catch (e) {}</script>
-  <link rel="stylesheet" href="style.css?v=101">
+  <link rel="stylesheet" href="style.css?v=102">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -144,37 +144,14 @@
             <button id="recoReset" class="text-btn" hidden>✕ Fermer</button>
           </div>
           <p id="recoSub" class="pick-hint muted" hidden></p>
-          <div id="filters" class="filters" hidden>
-            <label class="toggle">
-              <input type="checkbox" id="fAnime">
-              <span class="box"></span>
-              Sans animés
-            </label>
-            <label class="toggle">
-              <input type="checkbox" id="fFr">
-              <span class="box"></span>
-              En français uniquement
-            </label>
-            <label class="toggle" hidden>
-              <input type="checkbox" id="fMine">
-              <span class="box"></span>
-              Sur mes plateformes
-            </label>
-            <div class="sort-switch" role="group" aria-label="Trier les recommandations">
-              <span>Trier par :</span>
-              <button type="button" data-sort="vote">Note</button>
-              <button type="button" data-sort="year">Année</button>
-              <button type="button" data-sort="reco">Recommandation</button>
-            </div>
-            <div id="yearRange" class="year-range">
-              <span class="yr-label">Années <b id="yrText">Toutes</b></span>
-              <div class="yr-track">
-                <input type="range" id="yrFrom" step="1" aria-label="Année minimale">
-                <input type="range" id="yrTo" step="1" aria-label="Année maximale">
-              </div>
-            </div>
-          </div>
-          <div id="genres" class="chips" hidden></div>
+          <!-- Filtres : une phrase dont chaque morceau souligné ouvre son réglage (#filterDialog) -->
+          <p id="filters" class="phrase" hidden>
+            <span id="phLead">Je veux voir</span>
+            <span role="button" tabindex="0" data-fp="genre" aria-haspopup="dialog"></span>
+            <span role="button" tabindex="0" data-fp="years" aria-haspopup="dialog"></span>
+            <span role="button" tabindex="0" data-fp="opts" aria-haspopup="dialog"></span>
+            <span role="button" tabindex="0" data-fp="sort" aria-haspopup="dialog"></span>
+          </p>
           <div id="reco" class="grid"></div>
         </div>
       </div>
@@ -342,6 +319,48 @@
     </button>
   </div>
 
+  <!-- Réglages de la phrase de « Pour toi » : une seule partie visible à la fois -->
+  <dialog id="filterDialog" class="filter-dlg" tabindex="-1" aria-labelledby="fdTitle">
+    <form method="dialog">
+      <h3 id="fdTitle"></h3>
+      <div data-part="genre"><div id="genres" class="chips"></div></div>
+      <div data-part="years">
+        <div id="yearRange" class="year-range">
+          <span class="yr-label">Années <b id="yrText">Toutes</b></span>
+          <div class="yr-track">
+            <input type="range" id="yrFrom" step="1" aria-label="Année minimale">
+            <input type="range" id="yrTo" step="1" aria-label="Année maximale">
+          </div>
+        </div>
+      </div>
+      <div data-part="opts">
+        <label class="toggle">
+          <input type="checkbox" id="fAnime">
+          <span class="box"></span>
+          Sans animés
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="fFr">
+          <span class="box"></span>
+          En français uniquement
+        </label>
+        <label class="toggle" hidden>
+          <input type="checkbox" id="fMine">
+          <span class="box"></span>
+          Sur mes plateformes
+        </label>
+      </div>
+      <div data-part="sort">
+        <div class="sort-switch" role="group" aria-label="Trier les recommandations">
+          <button type="button" data-sort="vote">Note</button>
+          <button type="button" data-sort="year">Année</button>
+          <button type="button" data-sort="reco">Recommandation</button>
+        </div>
+      </div>
+      <button id="fdOk" class="btn" value="ok">OK</button>
+    </form>
+  </dialog>
+
   <dialog id="platsDialog" class="plats" tabindex="-1">
     <form method="dialog">
       <h3>Mes plateformes</h3>
@@ -400,6 +419,6 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="app.js?v=101"></script>
+  <script src="app.js?v=102"></script>
 </body>
 </html>

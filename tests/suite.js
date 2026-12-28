@@ -237,6 +237,15 @@
       $1('#yrTo').value = 1990; $1('#yrTo').dispatchEvent(new Event('input')); renderNow();
       check('curseur Années : les poignées ne se croisent pas', +$1('#yrTo').value >= +$1('#yrFrom').value);
       $1('[data-sort="vote"]').click(); renderNow();
+      const fp = (p) => $1(`#filters [data-fp="${p}"]`), dlg = $1('#filterDialog');
+      check('phrase des filtres : reprend les réglages', !el.filters.hidden && fp('genre').textContent === 'toutes les séries' && fp('opts').textContent === 'toutes langues' && /notées/.test(fp('sort').textContent), el.filters.textContent);
+      fp('sort').click();
+      check('phrase : un seul réglage ouvert', dlg.open && [...dlg.querySelectorAll('[data-part]')].filter((n) => n.offsetParent).map((n) => n.dataset.part).join() === 'sort');
+      dlg.querySelector('[data-sort="year"]').click(); renderNow();
+      check('phrase : choix appliqué, panneau refermé', !dlg.open && /récentes/.test(fp('sort').textContent) && state.filters.sort === 'year');
+      fp('opts').click(); $1('#fAnime').click(); renderNow();
+      check('phrase : cases à cocher, panneau encore ouvert', dlg.open && /sans animés/.test(fp('opts').textContent));
+      dlg.close();
       if (keepReco) state.reco[k(1399, 'tv')] = keepReco; else delete state.reco[k(1399, 'tv')];
       Object.assign(state.filters, keepF, { sort: 'vote' }); store.set('filters', state.filters); renderNow();
     }

@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 101;                   // affichée dans le menu du compte
+const APP_VERSION = 102;                   // affichée dans le menu du compte
 // TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
 const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
@@ -732,8 +732,6 @@ function renderPage() {
   // Titre sélectionné : aucun filtre, uniquement des recommandations de sa catégorie principale
   const selGenre = sel ? mainGenre(sel) : null;      // undefined = en cours de chargement
   const genreLoading = !!sel && selGenre === undefined;
-  $('#filters .sort-switch').hidden = !!sel; // équivalents : tri par note uniquement
-  $('#yearRange').hidden = !!sel;
   // sous-titre seulement pour les équivalents d'un titre : sa catégorie
   const subGenre = sel && selGenre && state.genreNames[selGenre];
   $('#recoSub').hidden = !subGenre;
@@ -798,7 +796,6 @@ function renderPage() {
   if (g && !isTrue && !counts.has(g)) state.genre[type] = null;
   const current = sel ? null : state.genre[type];
   const trueCount = all.filter((r) => trueStory(r) === true).length;
-  el.genres.hidden = !!sel || !all.length;
   setHTML(el.genres, `<button class="chip ${current ? '' : 'on'}" data-genre="">Tout <span>${all.length}</span></button>`
     + `<button class="chip ${isTrue ? 'on' : ''}" data-genre="${TRUE_STORY}">Histoire vraie${trueCount ? ` <span>${trueCount}</span>` : ''}</button>`
     + [...counts].sort((a, b) => b[1] - a[1]).map(([id, n]) =>
@@ -806,6 +803,8 @@ function renderPage() {
   const reco = isTrue
     ? all.filter((r) => trueStory(r) === true)
     : current ? all.filter((r) => r.genres?.includes(current)) : all;
+
+  renderPhrase({ sel, f, genre: isTrue ? 'Histoire vraie' : state.genreNames[current], n: reco.length });
 
   const loading = sel ? genreLoading || state.pending.has(k(sel.id)) : [...state.pending].some((p) => p.startsWith(type + ':'));
   const checkingNote = checking ? `<p class="checking muted">${checkingWhat}</p>` : '';
@@ -827,6 +826,24 @@ function renderPage() {
           : 'Pas encore de recommandations pour ces titres.')
       : 'Ajoute des films et séries que tu aimes avec la recherche en haut : tes recommandations apparaîtront ici.'}</div>`);
   }
+}
+
+// Filtres en une phrase : « Je veux voir tous les films de 2000 à 2026, en français, les mieux notés d'abord »
+function renderPhrase({ sel, f, genre, n }) {
+  const tv = state.type === 'tv', what = tv ? 'séries' : 'films';
+  const from = $('#yrFrom').value, to = $('#yrTo').value;
+  const text = {
+    genre: genre ? `les ${what} « ${genre} »` : `${tv ? 'toutes' : 'tous'} les ${what}`,
+    years: $('#yrText').textContent === 'Toutes' ? 'de toutes les années' : from === to ? `de ${from}` : `de ${from} à ${to}`,
+    opts: [f.frOnly ? 'en français' : 'toutes langues', f.mine && 'sur mes plateformes', f.noAnime && 'sans animés'].filter(Boolean).join(', '),
+    sort: { vote: `les mieux ${tv ? 'notées' : 'notés'}`, year: `les plus ${tv ? 'récentes' : 'récents'}`, reco: `les plus ${tv ? 'recommandées' : 'recommandés'}` }[state.filters.sort] + ' d’abord',
+  };
+  $('#phLead').textContent = sel ? 'Uniquement' : 'Je veux voir';
+  for (const b of el.filters.querySelectorAll('[data-fp]')) {
+    b.hidden = !!sel && b.dataset.fp !== 'opts'; // équivalents d'un titre : langue et plateformes seulement
+    if (b.textContent !== text[b.dataset.fp]) b.textContent = text[b.dataset.fp];
+  }
+  $('#fdOk').textContent = n ? `Voir ${n > 1 ? `les ${n} ${what}` : tv ? 'la série' : 'le film'}` : 'Fermer';
 }
 
 function renderResults() {
@@ -1317,22 +1334,6 @@ document.querySelector('main').addEventListener('click', (e) => {
   if (agf) { state.agendaFilter = agf.dataset.agf; return render(); }
   const gcal = e.target.closest('[data-gcal]');
   if (gcal) return addToGoogleCalendar(agendaByKey.get(gcal.dataset.gcal));
-
-  const chip = e.target.closest('[data-genre]');
-  if (chip) {
-    const v = chip.dataset.genre;
-    state.genre[state.type] = v === TRUE_STORY ? v : v ? +v : null;
-    state.recoLimit = RECO_PAGE;
-    return render();
-  }
-
-  const sortBtn = e.target.closest('[data-sort]');
-  if (sortBtn) {
-    state.filters.sort = sortBtn.dataset.sort;
-    store.set('filters', state.filters);
-    state.recoLimit = RECO_PAGE;
-    return render();
-  }
 
   if (e.target.closest('[data-more]')) {
     state.recoLimit += RECO_PAGE;
@@ -3130,6 +3131,32 @@ function restoreNav() {
 boot();
 
 // ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
+// Toucher un morceau de la phrase ouvre le panneau sur ce seul réglage
+const filterDlg = $('#filterDialog');
+const FP_TITLE = { genre: 'Quel genre ?', years: 'De quelles années ?', opts: 'Quelles conditions ?', sort: 'Dans quel ordre ?' };
+el.filters.addEventListener('click', (e) => {
+  const part = e.target.closest('[data-fp]')?.dataset.fp;
+  if (!part) return;
+  $('#fdTitle').textContent = FP_TITLE[part];
+  filterDlg.querySelectorAll('[data-part]').forEach((n) => { n.hidden = n.dataset.part !== part; });
+  filterDlg.showModal();
+  filterDlg.focus(); // pas de cercle de focus sur le premier choix
+});
+filterDlg.addEventListener('click', (e) => {
+  if (e.target === filterDlg) return filterDlg.close(); // à côté du panneau
+  const chip = e.target.closest('[data-genre]'), sortBtn = e.target.closest('[data-sort]');
+  if (!chip && !sortBtn) return;
+  if (chip) {
+    const v = chip.dataset.genre;
+    state.genre[state.type] = v === TRUE_STORY ? v : v ? +v : null;
+  } else {
+    state.filters.sort = sortBtn.dataset.sort;
+    store.set('filters', state.filters);
+  }
+  state.recoLimit = RECO_PAGE;
+  filterDlg.close(); // un seul choix possible : le panneau se referme tout seul
+  render();
+});
 // Curseur « Années » : les deux poignées ne se croisent pas ; aux extrémités = sans limite
 for (const id of ['#yrFrom', '#yrTo']) {
   $(id).addEventListener('input', (e) => {

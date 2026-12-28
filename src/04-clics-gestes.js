@@ -13,22 +13,6 @@ document.querySelector('main').addEventListener('click', (e) => {
   const gcal = e.target.closest('[data-gcal]');
   if (gcal) return addToGoogleCalendar(agendaByKey.get(gcal.dataset.gcal));
 
-  const chip = e.target.closest('[data-genre]');
-  if (chip) {
-    const v = chip.dataset.genre;
-    state.genre[state.type] = v === TRUE_STORY ? v : v ? +v : null;
-    state.recoLimit = RECO_PAGE;
-    return render();
-  }
-
-  const sortBtn = e.target.closest('[data-sort]');
-  if (sortBtn) {
-    state.filters.sort = sortBtn.dataset.sort;
-    store.set('filters', state.filters);
-    state.recoLimit = RECO_PAGE;
-    return render();
-  }
-
   if (e.target.closest('[data-more]')) {
     state.recoLimit += RECO_PAGE;
     return render();
