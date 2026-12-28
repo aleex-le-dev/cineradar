@@ -582,7 +582,7 @@ boot();
 // ---------- Filtres de « Pour toi » (mémorisés sur l'appareil) ----------
 // Toucher un morceau de la phrase ouvre le panneau sur ce seul réglage
 const filterDlg = $('#filterDialog');
-const FP_TITLE = { genre: 'Quel genre ?', years: 'De quelles années ?', opts: 'Quelles conditions ?', sort: 'Dans quel ordre ?' };
+const FP_TITLE = { genre: 'Quel genre ?', years: 'De quelles années ?', opts: 'Plus de filtres', sort: 'Dans quel ordre ?' };
 el.filters.addEventListener('click', (e) => {
   const part = e.target.closest('[data-fp]')?.dataset.fp;
   if (!part) return;
@@ -620,9 +620,9 @@ for (const id of ['#yrFrom', '#yrTo']) {
   });
 }
 $('#fMine').addEventListener('change', (e) => setMineFilter(e.target.checked));
-for (const [id, name] of [['#fAnime', 'noAnime'], ['#fFr', 'frOnly']]) {
+for (const [id, name] of [['#fAnime', 'noAnime'], ['#fVo', 'frOnly']]) {
   $(id).addEventListener('change', (e) => {
-    state.filters[name] = e.target.checked;
+    state.filters[name] = name === 'frOnly' ? !e.target.checked : e.target.checked;
     store.set('filters', state.filters);
     state.recoLimit = RECO_PAGE;
     render();

@@ -172,13 +172,13 @@ function renderPage() {
   const raw = sel
     ? (genreLoading ? [] : recoFor(sel.id).filter((r) => !selGenre || r.genres?.includes(selGenre)))
     : computeReco();
-  // Équivalents d'un titre : seul le filtre « En français uniquement » reste (coché par défaut)
+  // Équivalents d'un titre : en français par défaut, filtres VO et plateformes seulement
   const mineOn = state.filters.mine && state.plats.size > 0;
   const f = sel ? { noAnime: false, frOnly: state.filters.frOnly, mine: mineOn } : { ...state.filters, mine: mineOn };
   el.filters.hidden = !raw.length;
   $('#fAnime').closest('label').hidden = !!sel;
   $('#fAnime').checked = f.noAnime;
-  $('#fFr').checked = f.frOnly;
+  $('#fVo').checked = !f.frOnly; // en français par défaut : la case ajoute le reste
   $('#fMine').closest('label').hidden = !state.plats.size;
   $('#fMine').checked = f.mine;
   const yr = sel ? null : syncYearRange(raw);
@@ -186,7 +186,7 @@ function renderPage() {
     && (!yr || ((+r.year || 0) >= yr.from && (+r.year || 0) <= yr.to)));
 
   // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
-  //  - « En français uniquement » : disponibilité en France
+  //  - en français (sauf « Inclure la VO ») : disponibilité en France
   //  - catégorie « Histoire vraie » : mots-clés TMDB du titre
   const g = sel ? null : state.genre[type];
   const isTrue = g === TRUE_STORY;
@@ -254,17 +254,17 @@ function renderPage() {
   }
 }
 
-// Filtres en une phrase : « Je veux voir tous les films de 2000 à 2026, en français, les mieux notés »
+// Filtres en une phrase : « Je veux voir tous les films de 2000 à 2026, les mieux notés » (en français : par défaut, non affiché)
 function renderPhrase({ sel, f, genre, n }) {
   const tv = state.type === 'tv', what = tv ? 'séries' : 'films';
   const from = $('#yrFrom').value, to = $('#yrTo').value;
   const text = {
     genre: genre ? `les ${what} « ${genre} »` : `${tv ? 'toutes' : 'tous'} les ${what}`,
     years: $('#yrText').textContent === 'Toutes' ? 'de toutes les années' : from === to ? `de ${from}` : `de ${from} à ${to}`,
-    opts: [f.frOnly ? 'en français' : 'toutes langues', f.mine && 'sur mes plateformes', f.noAnime && 'sans animés'].filter(Boolean).join(', '),
+    opts: [!f.frOnly && 'VO et autres langues', f.mine && 'sur mes plateformes', f.noAnime && 'sans animés'].filter(Boolean).join(', ') || 'plus de filtres',
     sort: { vote: `les mieux ${tv ? 'notées' : 'notés'}`, year: `les plus ${tv ? 'récentes' : 'récents'}`, reco: `les plus ${tv ? 'recommandées' : 'recommandés'}` }[state.filters.sort],
   };
-  $('#phLead').textContent = sel ? 'Uniquement' : 'Je veux voir';
+  $('#phLead').hidden = !!sel;
   for (const b of el.filters.querySelectorAll('[data-fp]')) {
     b.hidden = !!sel && b.dataset.fp !== 'opts'; // équivalents d'un titre : langue et plateformes seulement
     if (b.textContent !== text[b.dataset.fp]) b.textContent = text[b.dataset.fp];
