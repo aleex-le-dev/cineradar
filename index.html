@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="dns-prefetch" href="https://image.tmdb.org">
   <script>try { if (localStorage.getItem('cineradar.theme') === '"light"') { document.documentElement.dataset.theme = 'light'; document.querySelector('meta[name="theme-color"]').content = '#f4f4f7'; } } catch (e) {}</script>
-  <link rel="stylesheet" href="style.css?v=104">
+  <link rel="stylesheet" href="style.css?v=105">
 </head>
 <body class="locked">
   <header class="top wrap">
@@ -335,15 +335,12 @@
         </div>
       </div>
       <div data-part="opts">
+        <h4>Langue</h4>
+        <div id="langs" class="chips"></div>
         <label class="toggle">
           <input type="checkbox" id="fAnime">
           <span class="box"></span>
           Sans animés
-        </label>
-        <label class="toggle">
-          <input type="checkbox" id="fVo">
-          <span class="box"></span>
-          Inclure la VO et les autres langues
         </label>
         <label class="toggle" hidden>
           <input type="checkbox" id="fMine">
@@ -420,6 +417,6 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="app.js?v=104"></script>
+  <script src="app.js?v=105"></script>
 </body>
 </html>

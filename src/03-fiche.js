@@ -96,6 +96,7 @@ function getDetails(type, id) {
 const langNames = new Intl.DisplayNames(['fr'], { type: 'language' });
 function langName(code) {
   if (!code || code === 'xx') return '';
+  if (code === 'cn') return 'Cantonais'; // code propre à TMDB
   try {
     const n = langNames.of(code);
     return n && n !== code ? n[0].toUpperCase() + n.slice(1) : code.toUpperCase();

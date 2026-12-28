@@ -593,6 +593,15 @@ el.filters.addEventListener('click', (e) => {
 });
 filterDlg.addEventListener('click', (e) => {
   if (e.target === filterDlg) return filterDlg.close(); // à côté du panneau
+  const lang = e.target.closest('[data-lang]')?.dataset.lang; // '' = en français, '*' = toutes, sinon langue d'origine
+  if (lang !== undefined) {
+    state.filters.frOnly = !lang;
+    state.filters.lang = lang === '*' ? '' : lang;
+    state.recoLimit = RECO_PAGE;
+    render();
+    requestAnimationFrame(() => $(`#langs [data-lang="${lang}"]`)?.focus()); // pastilles redessinées : le clavier garde sa place
+    return;
+  }
   const chip = e.target.closest('[data-genre]'), sortBtn = e.target.closest('[data-sort]');
   if (!chip && !sortBtn) return;
   if (chip) {
@@ -620,12 +629,10 @@ for (const id of ['#yrFrom', '#yrTo']) {
   });
 }
 $('#fMine').addEventListener('change', (e) => setMineFilter(e.target.checked));
-for (const [id, name] of [['#fAnime', 'noAnime'], ['#fVo', 'frOnly']]) {
-  $(id).addEventListener('change', (e) => {
-    state.filters[name] = name === 'frOnly' ? !e.target.checked : e.target.checked;
-    store.set('filters', state.filters);
-    state.recoLimit = RECO_PAGE;
-    render();
-  });
-}
+$('#fAnime').addEventListener('change', (e) => {
+  state.filters.noAnime = e.target.checked;
+  store.set('filters', state.filters);
+  state.recoLimit = RECO_PAGE;
+  render();
+});
 

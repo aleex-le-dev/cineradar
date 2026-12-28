@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 104;                   // affichée dans le menu du compte
+const APP_VERSION = 105;                   // affichée dans le menu du compte
 // TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
 const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
@@ -56,7 +56,7 @@ const state = {
   listFilter: { movie: 'todo', tv: 'todo' }, // filtre de Ma liste : todo (à voir, par défaut) / seen (déjà vu)
   genre: { movie: null, tv: null },   // catégorie choisie dans « Pour toi »
   genreNames: {},                     // id TMDB -> nom en français
-  // En français à chaque ouverture (« Inclure la VO » décochée) ; « Sans animés » garde le dernier choix
+  // En français à chaque ouverture (langue choisie dans « plus de filtres » : le temps de la visite) ; « Sans animés » garde le dernier choix
   filters: { noAnime: !!store.get('filters', {}).noAnime, frOnly: true, // « Sur mes plateformes » : seulement si on coche la case (il s'activait tout seul avant : remis à zéro une fois)
   mine: store.get('mineOptIn', false) && !!store.get('filters', {}).mine, sort: ['reco', 'year'].includes(store.get('filters', {}).sort) ? store.get('filters', {}).sort : 'vote',
   // curseur « Années » : de 2000 à aujourd'hui par défaut (yFrom 0 = sans limite, choisi exprès)

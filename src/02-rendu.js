@@ -172,21 +172,27 @@ function renderPage() {
   const raw = sel
     ? (genreLoading ? [] : recoFor(sel.id).filter((r) => !selGenre || r.genres?.includes(selGenre)))
     : computeReco();
-  // Équivalents d'un titre : en français par défaut, filtres VO et plateformes seulement
+  // Équivalents d'un titre : en français par défaut, filtres langue et plateformes seulement
   const mineOn = state.filters.mine && state.plats.size > 0;
-  const f = sel ? { noAnime: false, frOnly: state.filters.frOnly, mine: mineOn } : { ...state.filters, mine: mineOn };
+  const f = sel ? { noAnime: false, frOnly: state.filters.frOnly, lang: state.filters.lang, mine: mineOn } : { ...state.filters, mine: mineOn };
   el.filters.hidden = !raw.length;
   $('#fAnime').closest('label').hidden = !!sel;
   $('#fAnime').checked = f.noAnime;
-  $('#fVo').checked = !f.frOnly; // en français par défaut : la case ajoute le reste
   $('#fMine').closest('label').hidden = !state.plats.size;
   $('#fMine').checked = f.mine;
   const yr = sel ? null : syncYearRange(raw);
-  const base = raw.filter((r) => !(f.noAnime && isAnime(r))
+  const anyLang = raw.filter((r) => !(f.noAnime && isAnime(r))
     && (!yr || ((+r.year || 0) >= yr.from && (+r.year || 0) <= yr.to)));
+  // Langue d'origine : seulement celles présentes dans les recommandations, les plus fréquentes d'abord
+  const langs = new Map(f.lang ? [[f.lang, 0]] : []); // la langue choisie reste visible, même à 0
+  for (const r of anyLang) if (langName(r.lang)) langs.set(r.lang, (langs.get(r.lang) || 0) + 1);
+  const langChip = (v, label, on) => `<button type="button" class="chip ${on ? 'on' : ''}" data-lang="${v}" aria-pressed="${on}">${label}</button>`;
+  setHTML($('#langs'), langChip('', 'En français', f.frOnly) + langChip('*', `Toutes <span>${anyLang.length}</span>`, !f.frOnly && !f.lang)
+    + [...langs].sort((a, b) => b[1] - a[1]).map(([l, n]) => langChip(esc(l), `VO ${esc(langName(l).toLowerCase())} <span>${n}</span>`, f.lang === l)).join(''));
+  const base = f.lang ? anyLang.filter((r) => r.lang === f.lang) : anyLang;
 
   // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
-  //  - en français (sauf « Inclure la VO ») : disponibilité en France
+  //  - en français (sauf autre langue choisie) : disponibilité en France
   //  - catégorie « Histoire vraie » : mots-clés TMDB du titre
   const g = sel ? null : state.genre[type];
   const isTrue = g === TRUE_STORY;
@@ -261,7 +267,7 @@ function renderPhrase({ sel, f, genre, n }) {
   const text = {
     genre: genre ? `les ${what} « ${genre} »` : `${tv ? 'toutes' : 'tous'} les ${what}`,
     years: $('#yrText').textContent === 'Toutes' ? 'de toutes les années' : from === to ? `de ${from}` : `de ${from} à ${to}`,
-    opts: [!f.frOnly && 'VO et autres langues', f.mine && 'sur mes plateformes', f.noAnime && 'sans animés'].filter(Boolean).join(', ') || 'plus de filtres',
+    opts: [f.lang ? `VO ${langName(f.lang).toLowerCase()}` : !f.frOnly && 'toutes langues', f.mine && 'sur mes plateformes', f.noAnime && 'sans animés'].filter(Boolean).join(', ') || 'plus de filtres',
     sort: { vote: `les mieux ${tv ? 'notées' : 'notés'}`, year: `les plus ${tv ? 'récentes' : 'récents'}`, reco: `les plus ${tv ? 'recommandées' : 'recommandés'}` }[state.filters.sort],
   };
   $('#phLead').hidden = !!sel;

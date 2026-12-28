@@ -896,6 +896,8 @@ dialog.filter-dlg:focus { outline: none; }
 dialog.filter-dlg::backdrop, [data-theme="light"] dialog.filter-dlg::backdrop { background: #0006; backdrop-filter: none; }   /* les affiches changent derrière */
 .filter-dlg h3 { margin-bottom: 16px; }
 .filter-dlg [data-part] { margin-bottom: 20px; }
+.filter-dlg h4 { margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+.filter-dlg .chips + .toggle { margin-top: 18px; }
 .filter-dlg .chips { flex-wrap: wrap; margin: 0; padding: 0; }
 .filter-dlg .chip { padding: 10px 15px; font-size: 14px; }
 .filter-dlg .toggle { position: relative; display: flex; padding: 12px 14px; border-radius: 12px; font-size: 14px; }
