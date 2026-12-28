@@ -11,6 +11,11 @@
     // --- démarrage
     check('connecté et liste chargée', state.user?.name === 'Test' && state.lists.tv.length === 2, JSON.stringify(state.user));
     check('mes plateformes reprises du compte', state.plats.has('canal'));
+    const covered = [...document.querySelectorAll('.tab')].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    check('ordinateur, haut de page : rien ne recouvre les onglets', matchMedia('(min-width: 1000px) and (hover: hover)').matches && !covered.length, `${innerWidth}px, ${covered.length} recouverts`);
     check('plateformes choisies : pas de filtre sans la case', state.filters.mine === false && !$1('#fMine').checked);
     $1('#platsBtn').click();
     check('case « uniquement mes plateformes » décochée', $1('#platsDialog').open && !$1('#platsOnly').checked);

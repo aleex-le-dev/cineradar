@@ -37,7 +37,7 @@ const page = path.join(tmp, 'test.html');
 fs.writeFileSync(page, html);
 
 const dom = execFileSync(chrome, [
-  '--headless=new', '--disable-gpu', '--allow-file-access-from-files', `--user-data-dir=${path.join(tmp, 'profile')}`,
+  '--headless=new', '--disable-gpu', '--window-size=1200,900', '--allow-file-access-from-files', `--user-data-dir=${path.join(tmp, 'profile')}`,
   '--virtual-time-budget=90000', '--dump-dom', fileUrl(page),
 ], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 240000 });
 const m = dom.match(/<pre id="RESULTS">([\s\S]*?)<\/pre>/);
