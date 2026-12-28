@@ -875,15 +875,22 @@ h1.brand { margin: 0; line-height: 1.1; }
 .segmented button.on { background: var(--surface-2); color: var(--text); }
 
 /* ---------- Cases à cocher des filtres ---------- */
-/* Filtres de « Pour toi » : une phrase, chaque morceau souligné ouvre son réglage */
-.phrase { margin: 0 0 12px; font-size: 16px; line-height: 2; color: var(--muted); }
+/* Filtres de « Pour toi » : une phrase dont chaque pastille ▾ ouvre son réglage */
+.phrase { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 6px; margin: 0 0 16px; font-size: 14.5px; color: var(--muted); }
+.phrase svg { flex: none; color: var(--accent); }
 .phrase [data-fp] {
-  padding: 5px 0; margin-right: 4px; font-weight: 650; color: var(--text); cursor: pointer;
-  text-decoration: underline dashed var(--accent) 1.5px; text-underline-offset: 5px; -webkit-tap-highlight-color: transparent;
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px 6px 13px;
+  border-radius: 18px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text);
+  font-weight: 600; line-height: 1.3; cursor: pointer; transition: border-color .2s; -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .phrase [data-fp]:hover { color: var(--accent); } }
-.phrase [data-fp]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
-.reco-zone.split .phrase { font-size: 14px; }
+.phrase [data-fp]::after {
+  content: ""; flex: none; width: 6px; height: 6px; margin-top: -3px;
+  border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+@media (hover: hover) { .phrase [data-fp]:hover { border-color: var(--accent); } }
+.phrase [data-fp]:active { border-color: var(--accent); }
+.phrase [data-fp]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.reco-zone.split .phrase { font-size: 13px; }
 dialog.filter-dlg { width: min(92vw, 460px); max-height: 80dvh; margin: auto; overflow-y: auto; }
 dialog.filter-dlg:focus { outline: none; }
 dialog.filter-dlg::backdrop, [data-theme="light"] dialog.filter-dlg::backdrop { background: #0006; backdrop-filter: none; }   /* les affiches changent derrière */

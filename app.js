@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 102;                   // affichée dans le menu du compte
+const APP_VERSION = 103;                   // affichée dans le menu du compte
 // TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
 const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
@@ -828,7 +828,7 @@ function renderPage() {
   }
 }
 
-// Filtres en une phrase : « Je veux voir tous les films de 2000 à 2026, en français, les mieux notés d'abord »
+// Filtres en une phrase : « Je veux voir tous les films de 2000 à 2026, en français, les mieux notés »
 function renderPhrase({ sel, f, genre, n }) {
   const tv = state.type === 'tv', what = tv ? 'séries' : 'films';
   const from = $('#yrFrom').value, to = $('#yrTo').value;
@@ -836,7 +836,7 @@ function renderPhrase({ sel, f, genre, n }) {
     genre: genre ? `les ${what} « ${genre} »` : `${tv ? 'toutes' : 'tous'} les ${what}`,
     years: $('#yrText').textContent === 'Toutes' ? 'de toutes les années' : from === to ? `de ${from}` : `de ${from} à ${to}`,
     opts: [f.frOnly ? 'en français' : 'toutes langues', f.mine && 'sur mes plateformes', f.noAnime && 'sans animés'].filter(Boolean).join(', '),
-    sort: { vote: `les mieux ${tv ? 'notées' : 'notés'}`, year: `les plus ${tv ? 'récentes' : 'récents'}`, reco: `les plus ${tv ? 'recommandées' : 'recommandés'}` }[state.filters.sort] + ' d’abord',
+    sort: { vote: `les mieux ${tv ? 'notées' : 'notés'}`, year: `les plus ${tv ? 'récentes' : 'récents'}`, reco: `les plus ${tv ? 'recommandées' : 'recommandés'}` }[state.filters.sort],
   };
   $('#phLead').textContent = sel ? 'Uniquement' : 'Je veux voir';
   for (const b of el.filters.querySelectorAll('[data-fp]')) {
