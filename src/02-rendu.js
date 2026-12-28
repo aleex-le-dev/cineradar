@@ -187,8 +187,8 @@ function renderPage() {
   const langs = new Map(f.lang ? [[f.lang, 0]] : []); // la langue choisie reste visible, même à 0
   for (const r of anyLang) if (langName(r.lang)) langs.set(r.lang, (langs.get(r.lang) || 0) + 1);
   const langChip = (v, label, on) => `<button type="button" class="chip ${on ? 'on' : ''}" data-lang="${v}" aria-pressed="${on}">${label}</button>`;
-  setHTML($('#langs'), langChip('', 'En français', f.frOnly) + langChip('*', `Toutes <span>${anyLang.length}</span>`, !f.frOnly && !f.lang)
-    + [...langs].sort((a, b) => b[1] - a[1]).map(([l, n]) => langChip(esc(l), `VO ${esc(langName(l).toLowerCase())} <span>${n}</span>`, f.lang === l)).join(''));
+  setHTML($('#langs'), langChip('', 'En français', f.frOnly) + langChip('*', 'Toutes', !f.frOnly && !f.lang)
+    + [...langs].sort((a, b) => b[1] - a[1]).map(([l]) => langChip(esc(l), `VO ${esc(langName(l).toLowerCase())}`, f.lang === l)).join(''));
   const base = f.lang ? anyLang.filter((r) => r.lang === f.lang) : anyLang;
 
   // Vérifications au fil de l'eau, les mieux notés d'abord, page par page :
