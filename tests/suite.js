@@ -25,6 +25,18 @@
     $1('#platsDialog').close();
     check('case décochée : filtre coupé, même après fermeture', state.filters.mine === false);
 
+    // --- chargement : l'onglet affiché d'abord, l'autre ensuite
+    const order = [], was = state.type;
+    const job = (name, prio, type) => enqueue(async () => { order.push(name); }, prio, type);
+    active += 8; // file bloquée le temps de la remplir
+    const jobs = [job('film', false, 'movie'), job('série', false, 'tv'), job('fiche film', true, 'movie')];
+    state.type = 'tv';
+    active -= 8;
+    pump();
+    await Promise.all(jobs);
+    state.type = was;
+    check('chargement : fiche ouverte, puis onglet affiché, puis le reste', order.join() === 'fiche film,série,film', order.join());
+
     // --- classement et synchro
     setStatus(76479, 'seen', 'tv');
     await wait(2500);

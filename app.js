@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 100;                   // affichée dans le menu du compte
+const APP_VERSION = 101;                   // affichée dans le menu du compte
 // TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
 const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
@@ -144,16 +144,18 @@ function restore(items, type) {
 // File d'attente : max 8 requêtes TMDB en parallèle (utile pour les gros imports)
 const queue = [];
 let active = 0;
-function enqueue(fn, priority) {
+function enqueue(fn, priority, type) {
   return new Promise((resolve, reject) => {
-    queue[priority ? 'unshift' : 'push']({ fn, resolve, reject });
+    queue[priority ? 'unshift' : 'push']({ fn, resolve, reject, priority, type });
     pump();
   });
 }
 function pump() {
   if (active >= 8 || !queue.length) return;
   active++;
-  const { fn, resolve, reject } = queue.shift();
+  // l'onglet affiché (Films ou Séries) passe devant ; l'autre se charge ensuite, en arrière-plan
+  const next = queue.findIndex((j) => j.priority || !j.type || j.type === state.type);
+  const [{ fn, resolve, reject }] = queue.splice(Math.max(0, next), 1);
   fn().then(resolve, reject).finally(() => { active--; pump(); });
 }
 
@@ -171,7 +173,7 @@ function tmdb(path, params = {}, { priority = false } = {}) {
       if (!res.ok) throw new Error('TMDB ' + res.status);
       return res.json();
     }
-  }, priority);
+  }, priority, path.match(/^\/(movie|tv)\//)?.[1]);
 }
 
 async function fetchReco(type, id) {
