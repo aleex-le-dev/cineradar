@@ -64,11 +64,6 @@ $('#pseudoForm').addEventListener('submit', async (e) => {
 $('#pseudoBtn').addEventListener('click', () => openPseudo());
 
 // ----- Onglet « Amis » (barre du bas, avant Agenda) -----
-function openFriends() {
-  el.userMenu.hidden = true;
-  closeSheet();
-  if (state.view !== 'friends') goView('friends');
-}
 async function loadFriends() {
   if (fr.loading) return;
   fr.loading = true;

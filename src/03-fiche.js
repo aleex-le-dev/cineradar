@@ -331,7 +331,7 @@ el.sheet.addEventListener('click', (e) => {
     if (!item) return;
     if (inList(id, type)) setStatus(id, status, type);
     else {
-      add({ ...item, status }, type, { silent: true });
+      if (!add({ ...item, status }, type, { silent: true })) return;
       toast(`« ${item.title} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`);
     }
     setHTML($('#sheetActions'), sheetActions(item, type));

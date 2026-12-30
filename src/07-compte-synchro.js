@@ -18,6 +18,7 @@ async function api(action, body, { keepalive = false } = {}) {
 }
 
 function saveLists() {
+  fetchLiked(); // titre tout juste aimé : ses recommandations
   if (state.user) pushLists();
   else store.set('lists', state.lists); // mode local (sans serveur)
 }
@@ -124,7 +125,7 @@ function adoptLists(lists) {
   const next = { movie: lists.movie || [], tv: lists.tv || [] };
   if (JSON.stringify(next) === JSON.stringify(state.lists)) return;
   state.lists = next;
-  for (const t of ['movie', 'tv']) for (const i of next[t]) fetchReco(t, i.id); // recos des titres ajoutés ailleurs
+  fetchLiked(); // titres aimés sur un autre appareil
   render();
 }
 
@@ -206,11 +207,28 @@ async function showLogin(error = '', withGoogle = true) {
 async function onGoogleCredential({ credential }) {
   authError('');
   try {
-    await enter(await api('login', { credential }));
-    if (state.user && !state.user.pseudo) setTimeout(() => openPseudo(true), 600); // nouveau : on choisit son pseudo
+    const user = await api('login', { credential });
+    if (!user.pseudo) store.set('askPseudo', true); // nouveau : on choisit son pseudo
+    // un compte était déjà affiché dans cette page : on repart de zéro (amis, fiches, erreurs en mémoire)
+    if (appStarted) return location.reload();
+    await enter(user);
   } catch (e) {
     authError('Connexion refusée : ' + e.message);
   }
+}
+
+// Ajoute à une liste les changements de la boîte d'envoi (le plus récent gagne)
+function mergeBox(lists, box) {
+  const out = { movie: [...(lists.movie || [])], tv: [...(lists.tv || [])] };
+  for (const t of ['movie', 'tv']) {
+    for (const it of box.lists?.[t] || []) {
+      const i = out[t].findIndex((x) => x.id === it.id);
+      if (i < 0) out[t].push(it); else if ((it.u || 0) >= (out[t][i].u || 0)) out[t][i] = it;
+    }
+    const rm = box.removed?.[t] || {};
+    out[t] = out[t].filter((x) => !(x.id in rm) || (x.u || 0) > rm[x.id]);
+  }
+  return out;
 }
 
 async function enter(user) {
@@ -220,6 +238,13 @@ async function enter(user) {
   } catch (e) {
     return e.status === 401 ? showLogin() : showOffline();
   }
+  // autre compte sur cet appareil : ne reprend ni les plateformes ni les notifications du précédent
+  if (store.get('lastUser', store.get('me', null)?.email) !== user.email) {
+    setPlats([], 0);
+    localStorage.removeItem('cineradar.pushSig2');
+    await dropPush();
+  }
+  store.set('lastUser', user.email);
   state.user = user;
   store.set('me', user); // affichage immédiat aux prochaines ouvertures
   // changements faits ici mais jamais arrivés au serveur (réseau coupé, appli fermée) : on les envoie d'abord
@@ -233,9 +258,11 @@ async function enter(user) {
     } catch { /* on garde la boîte : nouvel essai à la prochaine modification ou ouverture */ }
   }
   snapServer(lists);
-  state.lists = { movie: lists.movie || [], tv: lists.tv || [] };
-  state.cal = new Set(lists.cal || []);
-  for (const t of ['movie', 'tv']) state.gone[t] = new Set(lists.gone?.[t] || []);
+  // envoi raté, ou titre modifié pendant l'envoi : ces changements restent affichés (et repartiront)
+  const left = store.get(outboxKey(), null);
+  state.lists = left ? mergeBox(lists, left) : { movie: lists.movie || [], tv: lists.tv || [] };
+  state.cal = new Set([...(lists.cal || []), ...(left?.cal || [])]);
+  for (const t of ['movie', 'tv']) state.gone[t] = new Set([...(lists.gone?.[t] || []), ...Object.keys(left?.removed?.[t] || {}).map(Number)]);
   syncedAt = Date.now();
 
   // Première connexion : on reprend la liste créée sans compte sur cet appareil
@@ -259,12 +286,16 @@ async function enter(user) {
   hideSplash();
   document.body.classList.remove('locked');
   renderUser();
-  if (!appStarted) startApp(); else render();
+  if (!appStarted) startApp(); else { fetchLiked(); render(); }
   booting = false;
   if (hasOutbox()) flushLists(); // modifiés pendant le démarrage
   restoreNav();
   autoClassify();
   if (state.user && fr.list === null) loadFriends(); // demandes d'ami : pastille sur l'onglet « Amis »
+  if (store.get('askPseudo', false)) {
+    localStorage.removeItem('cineradar.askPseudo');
+    if (!user.pseudo) setTimeout(() => openPseudo(true), 600);
+  }
   setTimeout(offerInstall, 4000); // proposition d'installer l'appli, sans gêner l'arrivée
   initPush();
   pullPrefs();
@@ -295,6 +326,7 @@ function renderUser() {
 async function logout() {
   el.userMenu.hidden = true;
   if (pushTimer || pushing) await flushLists(); // envoie la dernière modification en attente
+  await dropPush(); // plus de notifications de ce compte sur cet appareil
   try { await api('logout', {}); } catch { /* le cookie expirera de lui-même */ }
   window.google?.accounts?.id?.disableAutoSelect();
   showLogin();
@@ -418,9 +450,7 @@ function startApp() {
   appStarted = true;
   render();
   loadGenres();
-  // charge les recos manquantes : catégorie active d'abord
-  const other = state.type === 'movie' ? 'tv' : 'movie';
-  for (const t of [state.type, other]) for (const i of state.lists[t]) fetchReco(t, i.id);
+  fetchLiked();
   backfillGenres();
 }
 
@@ -444,16 +474,8 @@ function startFromCache() {
   const cache = store.get('listsCache', null);
   if (!me?.email || !cache) return;
   state.user = me;
-  const lists = { movie: [...(cache.movie || [])], tv: [...(cache.tv || [])] };
   const box = store.get(outboxKey(), null);
-  if (box) for (const t of ['movie', 'tv']) {
-    for (const it of box.lists?.[t] || []) {
-      const i = lists[t].findIndex((x) => x.id === it.id);
-      if (i < 0) lists[t].push(it); else lists[t][i] = it;
-    }
-    const rm = box.removed?.[t] || {};
-    lists[t] = lists[t].filter((x) => !(x.id in rm) || (x.u || 0) > rm[x.id]);
-  }
+  const lists = mergeBox(cache, box || {});
   for (const t of ['movie', 'tv']) serverSnap[t] = new Map((cache[t] || []).map((i) => [i.id, sig(i)]));
   state.lists = lists;
   state.cal = new Set(cache.cal || []);
@@ -527,6 +549,7 @@ function showOffline() {
 const NAV_KEY = 'cineradar.nav';
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 function saveNav() {
+  if (!state.user) return sessionStorage.removeItem(NAV_KEY); // déconnecté : rien pour le compte suivant
   try {
     sessionStorage.setItem(NAV_KEY, JSON.stringify({
       view: state.view, type: state.type, section: state.section, selected: state.selected,
@@ -559,6 +582,8 @@ function restoreNav() {
   const nav = savedNav;
   savedNav = null;
   if (!nav) return;
+  // titres sélectionnés dans Ma liste : leurs équivalents ne sont pas chargés d'avance
+  for (const t of ['movie', 'tv']) if (state.selected[t]) fetchReco(t, state.selected[t]);
   if (nav.q) { el.q.value = nav.q; showSearch(true); runSearch(); }
   if (nav.sheet?.item) openSheet(nav.sheet.item, nav.sheet.type);
   if (nav.y > 0) {

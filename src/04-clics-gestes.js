@@ -92,7 +92,6 @@ function selectItem(id) {
 $('#recoReset').addEventListener('click', () => selectItem(null));
 
 
-// Mobile : fine ligne de progression sous la rangée (où on en est, et quand on arrive au bout)
 // Défilement : la suite de Ma liste et des recommandations s'affiche avant d'arriver en bas
 function loadMore(entries) {
   const hit = entries.find((en) => en.isIntersecting);
@@ -109,23 +108,6 @@ function watchMore() {
   // « Afficher plus » seulement quand des titres sont déjà prêts ; sinon il reste un bouton à toucher
   document.querySelectorAll('[data-list-more], [data-more][data-auto]').forEach((n) => moreObserver.observe(n));
 }
-
-function updateListProgress() {
-  const r = el.myList;
-  const bar = $('#listProgress');
-  const max = r.scrollWidth - r.clientWidth;
-  const show = !r.classList.contains('as-grid') && max > 4 && !el.home.hidden;
-  bar.hidden = !show;
-  if (!show) return;
-  const size = Math.max(12, (r.clientWidth / r.scrollWidth) * 100);
-  const pos = Math.min(1, Math.max(0, r.scrollLeft / max)) * (100 - size);
-  const thumb = bar.firstElementChild;
-  thumb.style.width = size + '%';
-  thumb.style.transform = `translateX(${(pos / size) * 100}%)`;
-  bar.classList.toggle('end', r.scrollLeft >= max - 4);
-}
-el.myList.addEventListener('scroll', () => requestAnimationFrame(updateListProgress), { passive: true });
-window.addEventListener('resize', () => requestAnimationFrame(updateListProgress));
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const view = b.dataset.view || 'list';

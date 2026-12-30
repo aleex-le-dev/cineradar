@@ -179,7 +179,7 @@ async function loadUpcoming() {
       const g = topGenres(list);
       if (g.length) params.with_genres = g.join('|');
       const pages = await Promise.all([1, 2].map((page) =>
-        tmdb(`/discover/${type}`, { ...params, page }).catch(() => ({ results: [] }))));
+        tmdb(`/discover/${type}`, { ...params, page })));
       const taste = tasteProfile(list);
       const seen = new Set();
       res[type] = pages.flatMap((p) => p.results).map(norm)
@@ -189,6 +189,9 @@ async function loadUpcoming() {
     }
     upcoming = res;
     store.set('upcoming', res);
+  } catch {
+    // panne : on garde l'ancienne liste, nouvel essai dans 10 min (rien d'enregistré sur l'appareil)
+    upcoming = { movie: [], tv: [], ...upcoming, sig, t: Date.now() - UPCOMING_TTL + 10 * 60 * 1000 };
   } finally {
     upcomingLoading = false;
     if (state.view === 'agenda') render();
@@ -213,7 +216,6 @@ function upcomingEvents() {
   return out;
 }
 
-let agendaShown = []; // évènements datés affichés (pour l'export calendrier)
 function renderAgenda() {
   const events = agendaEvents();
   const loading = agendaPending.size > 0;
@@ -231,7 +233,6 @@ function renderAgenda() {
   const waiting = forYou ? [] : state.agendaFilter === 'all' || state.agendaFilter === 'season'
     ? events.filter((e) => e.kind === 'waiting').sort((a, b) => a.item.title.localeCompare(b.item.title, 'fr'))
     : [];
-  agendaShown = dated;
 
   let html = '';
   let month = '';
@@ -270,7 +271,6 @@ function renderAgenda() {
   setHTML(el.agendaBody, html);
 }
 
-// Export .ics : ajoute les dates à l'agenda du téléphone (Google Agenda, Apple Calendrier…)
 // ---------- Évènement d'agenda complet : résumé, note, plateformes, bande-annonce, affiche ----------
 const SITE = 'https://pandou.salutalex.fr/';
 const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -300,7 +300,7 @@ async function eventInfo(e) {
   return { d, trailer, subs };
 }
 
-// lignes de description (texte) communes à Google Agenda et au fichier .ics
+// lignes de description (texte) pour Google Agenda
 function eventLines(e, info) {
   const { tag, what } = agendaLabel(e);
   const label = ['cinema', 'vod', 'film'].includes(e.kind) ? `${tag} ${what}` : [tag, what].filter(Boolean).join(' · ');
@@ -355,55 +355,3 @@ async function addToGoogleCalendar(e) {
   if (win) win.location.replace(url);
   else location.href = url;
 }
-
-// Export .ics : toutes les dates affichées d'un coup (Google Agenda, Apple Calendrier, Outlook…)
-async function exportICS() {
-  if (!agendaShown.length) return;
-  toast('Préparation du calendrier…');
-  const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/[;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
-  // lignes de 75 octets max (norme iCalendar)
-  const fold = (line) => {
-    const out = [];
-    let cur = '';
-    for (const ch of line) {
-      if (new TextEncoder().encode(cur + ch).length > (out.length ? 74 : 75)) { out.push(cur); cur = ''; }
-      cur += ch;
-    }
-    out.push(cur);
-    return out.join('\r\n ');
-  };
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const infos = await Promise.all(agendaShown.map(eventInfo));
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Popcorn//Agenda//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Popcorn'];
-  agendaShown.forEach((e, i) => {
-    const L = eventLines(e, infos[i]);
-    const d = parseDay(e.date);
-    const end = new Date(d); end.setDate(end.getDate() + 1);
-    const desc = [L.head, [L.vote, L.genres].filter(Boolean).join(' · '), '', L.overview, '',
-      L.where ? `Où regarder : ${L.where}` : '',
-      L.trailer ? `Bande-annonce (${L.trailer.lang}) : ${L.trailer.url}` : '',
-      L.poster ? `Affiche : ${L.poster}` : '',
-      `Fiche : ${L.tmdb}`].filter((x, j, arr) => x !== '' || (j > 0 && arr[j - 1] !== '')).join('\n').trim();
-    lines.push('BEGIN:VEVENT',
-      `UID:${e.type}-${e.item.id}-${ymd(d)}-${e.kind}@pandou.salutalex.fr`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${ymd(d)}`,
-      `DTEND;VALUE=DATE:${ymd(end)}`,
-      `SUMMARY:${icsEsc(eventTitle(e))}`,
-      `DESCRIPTION:${icsEsc(desc)}`,
-      ...(L.where ? [`LOCATION:${icsEsc(L.where)}`] : []),
-      `URL:${L.tmdb}`,
-      ...(L.poster ? [`ATTACH;FMTTYPE=image/jpeg:${L.poster}`] : []), // affiche (Apple Calendrier, Outlook)
-      'TRANSP:TRANSPARENT',
-      'END:VEVENT');
-  });
-  lines.push('END:VCALENDAR');
-  const url = URL.createObjectURL(new Blob([lines.map(fold).join('\r\n')], { type: 'text/calendar;charset=utf-8' }));
-  const link = Object.assign(document.createElement('a'), { href: url, download: 'popcorn-agenda.ics' });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast(`${agendaShown.length} date${agendaShown.length > 1 ? 's' : ''} exportée${agendaShown.length > 1 ? 's' : ''}`);
-}
-

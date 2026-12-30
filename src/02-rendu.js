@@ -106,7 +106,6 @@ function renderPage() {
   // Ma liste
   const fullList = [...state.lists[type]].sort(byRating);
   el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
-  el.myList.classList.add('as-grid'); // Ma liste : toujours en grille
 
   // Filtre de Ma liste : Tout / À voir / Déjà vu
   const lf = state.listFilter[type];
@@ -148,7 +147,6 @@ function renderPage() {
     : fullList.length
       ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<button class="btn ghost empty-import" data-import><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Importer mon historique Netflix</button></div>`);
-  requestAnimationFrame(updateListProgress);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
   // le sélecteur en haut nomme déjà la page : titre seulement pour les équivalents d'un titre

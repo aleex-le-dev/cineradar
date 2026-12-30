@@ -25,7 +25,7 @@
 - **Films et Séries**, chacun avec sa propre liste : cherche un titre, ajoute-le à **Ma liste**
 - **Pour toi** : suggestions des titres proches de ce que tu aimes, **triées par note**, badge `×N` quand plusieurs titres de ta liste les recommandent
 - **À voir / Déjà vu** : classe ta liste en un geste, puis un paquet de cartes à **glisser** (J'ai aimé / Pas aimé) avec bouton Retour
-- **Agenda** : les prochaines sorties de ta liste, **notifications** le jour J et export calendrier (`.ics`)
+- **Agenda** : les prochaines sorties de ta liste, **notifications** le jour J et ajout à Google Agenda
 - **Amis** : un pseudo unique par compte, ajoutez-vous l'un l'autre pour voir vos films et séries aimés, cœur sur ceux que vous aimez tous les deux, ajout en 1 clic
 - **Mes plateformes** : logos de diffusion en France sur chaque fiche, filtre « uniquement sur mes plateformes » au choix
 - **Import Netflix** : ton historique CSV devient ta liste « Déjà vu »
@@ -76,7 +76,7 @@ Identifiants FTP dans `.env.deploy`. Les images (icônes, `og-image.png`) se pas
 | `tmdb.php` | Relais TMDB : la clé reste sur le serveur |
 | `.htaccess` | En-têtes de sécurité, fichiers privés bloqués |
 | `sw.js` | Cache hors ligne et réception des notifications |
-| `tests/` | Faux serveur + suite de tests Chrome sans fenêtre |
+| `tests/` | `run.cjs` : l'appli dans Chrome sans fenêtre, avec un faux serveur ; `api.cjs` : le vrai `api.php` (PHP 8 requis) |
 
 ## ✦ Stack
 

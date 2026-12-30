@@ -157,6 +157,7 @@ el.impGo.addEventListener('click', async () => {
   let done = 0;
   const added = { movie: 0, tv: 0 };
   const missing = [];
+  let full = 0;    // liste pleine : pas ajoutés
   let skipped = 0; // titres que tu avais retirés de ta liste : pas remis
 
   await Promise.all(candidates.map(async (c) => {
@@ -166,6 +167,7 @@ el.impGo.addEventListener('click', async () => {
       else if (m) {
         // vient de l'historique Netflix : déjà vu
         if (add({ ...m.item, src: 'netflix', status: 'seen' }, m.type, { silent: true })) added[m.type]++;
+        else if (!inList(m.item.id, m.type)) full++;
         else markNetflix(m.type, m.item.id); // déjà dans la liste : on ajoute juste l'icône et le statut
       }
       else missing.push(c.query);
@@ -181,7 +183,8 @@ el.impGo.addEventListener('click', async () => {
   el.impResult.innerHTML = `
     <p class="big">${total} titre${total > 1 ? 's' : ''} ajouté${total > 1 ? 's' : ''}</p>
     <p class="muted">${added.movie} film${added.movie > 1 ? 's' : ''} · ${added.tv} série${added.tv > 1 ? 's' : ''}
-      ${total + skipped < candidates.length - missing.length ? ' · les autres étaient déjà dans ta liste' : ''}</p>
+      ${total + skipped + full < candidates.length - missing.length ? ' · les autres étaient déjà dans ta liste' : ''}</p>
+    ${full ? `<p class="muted">${full} titre${full > 1 ? 's' : ''} non ajouté${full > 1 ? 's' : ''} : liste pleine (${LIST_MAX} au maximum).</p>` : ''}
     ${skipped ? `<p class="muted">${skipped} titre${skipped > 1 ? 's' : ''} que tu avais retiré${skipped > 1 ? 's' : ''} de ta liste ${skipped > 1 ? 'n’ont pas été remis' : 'n’a pas été remis'}.</p>` : ''}
     ${missing.length ? `
       <details>

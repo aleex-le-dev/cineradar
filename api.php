@@ -28,6 +28,9 @@ function out(mixed $data, int $code = 200): never {
 
 function fail(string $msg, int $code): never { out(['error' => $msg], $code); }
 
+// erreur imprévue (fichier illisible…) : réponse claire, jamais une liste vide
+set_exception_handler(function (Throwable $e) { error_log((string) $e); fail('Erreur du serveur', 500); });
+
 function b64u(string $s): string { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
 function unb64u(string $s): string { return (string) base64_decode(strtr($s, '-_', '+/')); }
 
@@ -80,7 +83,9 @@ const GUARD = "<?php http_response_code(404); exit; ?>\n";
 function loadLists(string $file): array {
     if (!is_file($file)) return ['movie' => [], 'tv' => []];
     $json = json_decode(substr((string) file_get_contents($file), strlen(GUARD)), true);
-    return is_array($json) ? $json : ['movie' => [], 'tv' => []];
+    // surtout pas une liste vide : elle remplacerait la vraie sur tous les appareils
+    if (!is_array($json)) throw new RuntimeException('Liste illisible : ' . basename($file));
+    return $json;
 }
 
 function cleanItem(mixed $i): ?array {
@@ -174,9 +179,7 @@ function saveLists(string $file, mixed $lists, mixed $removed, mixed $cal = []):
             $out[$type] = array_slice($out[$type], 0, MAX_ITEMS);
             $out['del'][$type] = (object) $del;
         }
-        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        file_put_contents($tmp, GUARD . json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
-        rename($tmp, $file); // écriture atomique
+        writeGuarded($file, $out);
         return ['movie' => $out['movie'], 'tv' => $out['tv'], 'cal' => $out['cal'], 'gone' => goneIds($out['del'])];
     } finally {
         if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
@@ -239,8 +242,12 @@ function readGuarded(string $f): ?array {
 }
 function writeGuarded(string $f, array $data): void {
     $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp';
-    file_put_contents($tmp, GUARD . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
-    rename($tmp, $f);
+    $txt = GUARD . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    // écriture incomplète (disque plein) : l'ancien fichier reste en place
+    if (@file_put_contents($tmp, $txt, LOCK_EX) !== strlen($txt) || !rename($tmp, $f)) {
+        @unlink($tmp);
+        throw new RuntimeException('Écriture impossible : ' . basename($f));
+    }
 }
 
 // clés VAPID du serveur (créées une fois, gardées dans data/, hors de git)
@@ -300,7 +307,7 @@ function withPseudos(callable $fn): mixed {
 }
 // titres aimés (déjà vus + « J'ai aimé ») d'un compte, sans rien d'autre de sa liste
 function likedOf(string $h): array {
-    $l = loadLists(DATA_DIR . '/' . $h . '.php');
+    try { $l = loadLists(DATA_DIR . '/' . $h . '.php'); } catch (RuntimeException $e) { error_log((string) $e); $l = []; }
     $keep = ['id', 'title', 'year', 'poster', 'backdrop', 'vote', 'votes', 'overview', 'genres'];
     $out = [];
     foreach (['movie', 'tv'] as $t) {
@@ -502,9 +509,6 @@ function loadTmdbCache(): array {
 
 function todayParis(): string { return (new DateTimeImmutable('now', new DateTimeZone(PUSH_TZ)))->format('Y-m-d'); }
 function todayNotification(array $p): array {
-    if (($p['testAt'] ?? 0) > time() - 300) {
-        return ['title' => "🎬 Sortie aujourd'hui", 'body' => 'Film test — Saison 1 · Épisode 1 · Netflix', 'url' => './?view=agenda'];
-    }
     $today = todayParis();
     // calculé par la tâche de 9 h (dates TMDB du jour), sinon les dates envoyées par l'appareil
     $ev = ($p['today']['d'] ?? '') === $today ? $p['today']['ev']
@@ -532,7 +536,9 @@ if (($_GET['action'] ?? '') === 'cron') {
     foreach (glob(DATA_DIR . '/*.push.php') ?: [] as $f) {
         $p = loadPush($f);
         if (($p['sent'] ?? '') === $today || !$p['subs']) continue;
-        $ev = computeToday(loadLists(substr($f, 0, -strlen('.push.php')) . '.php'), $today, $cache);
+        try { $lists = loadLists(substr($f, 0, -strlen('.push.php')) . '.php'); }
+        catch (RuntimeException $e) { error_log((string) $e); continue; } // un fichier abîmé ne bloque pas les autres comptes
+        $ev = computeToday($lists, $today, $cache);
         if ($ev === null) $ev = array_values(array_filter($p['events'] ?? [], fn($e) => $e['d'] === $today));
         else $fromTmdb++;
         $p['today'] = ['d' => $today, 'ev' => array_slice($ev, 0, 20)];
@@ -619,11 +625,12 @@ switch ("$method $action") {
     case 'POST delete':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
         $file = dataFile($user, $SECRET);
+        // d'abord : toutes les connexions ouvertes sont refusées (sinon un autre appareil recréerait les fichiers)
+        writeGuarded(authFile($user, $SECRET), ['rev' => time()]);
         if (is_file($file) && !unlink($file)) fail('Suppression impossible', 500);
         @unlink($file . '.lock');
         @unlink(pushFile($user, $SECRET)); // abonnements aux notifications et dates de sortie
         @unlink(prefsFile($user, $SECRET)); // mes plateformes
-        @unlink(authFile($user, $SECRET));  // date de « Déconnecter mes autres appareils »
         $h = userHash($user, $SECRET); // pseudo libéré, liste d'amis effacée
         withPseudos(function ($reg) use ($h) {
             $reg = array_filter($reg, fn($e) => $e['h'] !== $h);
@@ -783,28 +790,6 @@ switch ("$method $action") {
     case 'GET push-today':
         $user = currentUser($SECRET) ?? fail('Non connecté', 401);
         out(todayNotification(loadPush(pushFile($user, $SECRET))));
-
-    case 'POST push-test':
-        $user = currentUser($SECRET) ?? fail('Non connecté', 401);
-        $f = pushFile($user, $SECRET);
-        $p = loadPush($f);
-        if (!$p['subs']) fail('Aucun appareil abonné', 400);
-        // envoi différé (15 s au plus) : on répond tout de suite, l'appli peut être fermée entre-temps
-        $delay = max(0, min(30, (int) ($body['delay'] ?? 0)));
-        if ($delay) {
-            ignore_user_abort(true);
-            set_time_limit(90);
-            echo json_encode(['ok' => true, 'delay' => $delay]);
-            if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
-            else { header('Connection: close'); @ob_end_flush(); flush(); }
-            sleep($delay);
-            $p = loadPush($f);
-            $p['testAt'] = time();
-            pushToAll($f, $p, vapidKeys());
-            exit;
-        }
-        $p['testAt'] = time();
-        out(['ok' => true, 'sent' => pushToAll($f, $p, vapidKeys())]);
 
     default:
         fail('Action inconnue', 404);

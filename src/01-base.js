@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 107;                   // affichée dans le menu du compte
+const APP_VERSION = 108;                   // affichée dans le menu du compte
 // TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
 const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
@@ -9,6 +9,7 @@ const MIN_VOTES = 80;                      // ignore les notes peu fiables
 const CACHE_TTL = 3 * 24 * 3600 * 1000;    // 3 jours
 const RECO_PAGE = 24;                      // recos affichées d'un coup, la suite arrive en défilant
 const LIST_PAGE = 24;                      // titres de Ma liste affichés d'un coup, idem
+const LIST_MAX = 2000;                     // titres max par liste (même limite que MAX_ITEMS dans api.php)
 const IMPORT_MAX = 200;                    // titres max importés en une fois
 const LABEL = {
   movie: { search: 'Rechercher un film ou une série…', empty: 'Cherche un film que tu aimes pour commencer' },
@@ -136,7 +137,6 @@ function restore(items, type) {
   state.lists[type].push(...back);
   saveLists();
   render();
-  for (const i of back) fetchReco(type, i.id);
   toast(back.length > 1 ? `${back.length} titres restaurés` : back.length ? `« ${back[0].title} » restauré` : 'Déjà dans ta liste');
 }
 
@@ -207,20 +207,27 @@ async function fetchReco(type, id) {
   }
 }
 
+// Recommandations des titres aimés (les seuls utilisés par « Pour toi »), onglet affiché d'abord.
+// Les autres titres : chargées quand on les sélectionne dans Ma liste.
+function fetchLiked() {
+  for (const t of [state.type, otherType(state.type)]) for (const i of liked(state.lists[t])) fetchReco(t, i.id);
+}
+
 function saveReco() {
-  // On ne garde en cache que ce qui correspond à la liste actuelle
+  if (!state.user) return; // déconnecté : la liste est vide, tout serait effacé
+  // On ne garde sur l'appareil que les titres aimés
   const keep = new Set([
-    ...state.lists.movie.map((i) => k(i.id, 'movie')),
-    ...state.lists.tv.map((i) => k(i.id, 'tv')),
+    ...liked(state.lists.movie).map((i) => k(i.id, 'movie')),
+    ...liked(state.lists.tv).map((i) => k(i.id, 'tv')),
   ]);
-  for (const key of Object.keys(state.reco)) if (!keep.has(key)) delete state.reco[key];
-  store.set('reco', state.reco);
+  store.set('reco', Object.fromEntries(Object.entries(state.reco).filter(([key]) => keep.has(key))));
 }
 const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupée (bloque le fil principal)
 
 // ---------- Liste ----------
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
+  if (state.lists[type].length >= LIST_MAX) { toast(`Liste pleine : ${LIST_MAX} titres au maximum`); return false; }
   // classé dès l'ajout (« À voir » ou « Déjà vu » choisi sur l'affiche) ; sans choix : « À voir »
   state.lists[type].push({ ...item, status: item.status || 'todo', u: stamp() });
   delete state.removed[type][item.id];
@@ -228,7 +235,6 @@ function add(item, type = state.type, { silent = false } = {}) {
   saveLists();
   if (!silent) { toast(`« ${item.title} » ajouté`); offerPush(); }
   render();
-  fetchReco(type, item.id);
   return true;
 }
 
@@ -268,7 +274,7 @@ function quickLike(id, like, type) {
   if (!item) {
     const found = state.index.get(k(id, type));
     if (!found) return;
-    add({ ...found, status: 'seen' }, type, { silent: true });
+    if (!add({ ...found, status: 'seen' }, type, { silent: true })) return;
     item = state.lists[type].find((i) => i.id === id);
     offerPush();
   }
@@ -284,7 +290,7 @@ function chooseStatus(id, status, type) {
   if (inList(id, type)) return setStatus(id, status, type);
   const item = state.index.get(k(id, type));
   if (!item) return;
-  add({ ...item, status }, type, { silent: true });
+  if (!add({ ...item, status }, type, { silent: true })) return;
   toast(`« ${shortTitle(item.title)} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`, undoAction(id, type, null, item.title));
   offerPush();
 }
@@ -379,10 +385,6 @@ function undoLast() {
   if (u.steps.length) armUndo();
   else { state.undo = null; clearInterval(undoTimer); }
   restore(items, u.type);
-}
-
-function toggle(item, type = state.type) {
-  inList(item.id, type) ? remove(item.id, type) : add(item, type);
 }
 
 function setType(type) {

@@ -1,5 +1,5 @@
 // ---------- Config ----------
-const APP_VERSION = 107;                   // affichée dans le menu du compte
+const APP_VERSION = 108;                   // affichée dans le menu du compte
 // TMDB passe par le relais du serveur (tmdb.php) : la clé n'est jamais envoyée au navigateur
 const API = 'tmdb.php';
 const IMG = 'https://image.tmdb.org/t/p/';
@@ -9,6 +9,7 @@ const MIN_VOTES = 80;                      // ignore les notes peu fiables
 const CACHE_TTL = 3 * 24 * 3600 * 1000;    // 3 jours
 const RECO_PAGE = 24;                      // recos affichées d'un coup, la suite arrive en défilant
 const LIST_PAGE = 24;                      // titres de Ma liste affichés d'un coup, idem
+const LIST_MAX = 2000;                     // titres max par liste (même limite que MAX_ITEMS dans api.php)
 const IMPORT_MAX = 200;                    // titres max importés en une fois
 const LABEL = {
   movie: { search: 'Rechercher un film ou une série…', empty: 'Cherche un film que tu aimes pour commencer' },
@@ -136,7 +137,6 @@ function restore(items, type) {
   state.lists[type].push(...back);
   saveLists();
   render();
-  for (const i of back) fetchReco(type, i.id);
   toast(back.length > 1 ? `${back.length} titres restaurés` : back.length ? `« ${back[0].title} » restauré` : 'Déjà dans ta liste');
 }
 
@@ -207,20 +207,27 @@ async function fetchReco(type, id) {
   }
 }
 
+// Recommandations des titres aimés (les seuls utilisés par « Pour toi »), onglet affiché d'abord.
+// Les autres titres : chargées quand on les sélectionne dans Ma liste.
+function fetchLiked() {
+  for (const t of [state.type, otherType(state.type)]) for (const i of liked(state.lists[t])) fetchReco(t, i.id);
+}
+
 function saveReco() {
-  // On ne garde en cache que ce qui correspond à la liste actuelle
+  if (!state.user) return; // déconnecté : la liste est vide, tout serait effacé
+  // On ne garde sur l'appareil que les titres aimés
   const keep = new Set([
-    ...state.lists.movie.map((i) => k(i.id, 'movie')),
-    ...state.lists.tv.map((i) => k(i.id, 'tv')),
+    ...liked(state.lists.movie).map((i) => k(i.id, 'movie')),
+    ...liked(state.lists.tv).map((i) => k(i.id, 'tv')),
   ]);
-  for (const key of Object.keys(state.reco)) if (!keep.has(key)) delete state.reco[key];
-  store.set('reco', state.reco);
+  store.set('reco', Object.fromEntries(Object.entries(state.reco).filter(([key]) => keep.has(key))));
 }
 const saveRecoSoon = debounce(saveReco, 2000); // écriture localStorage groupée (bloque le fil principal)
 
 // ---------- Liste ----------
 function add(item, type = state.type, { silent = false } = {}) {
   if (!item || inList(item.id, type)) return false;
+  if (state.lists[type].length >= LIST_MAX) { toast(`Liste pleine : ${LIST_MAX} titres au maximum`); return false; }
   // classé dès l'ajout (« À voir » ou « Déjà vu » choisi sur l'affiche) ; sans choix : « À voir »
   state.lists[type].push({ ...item, status: item.status || 'todo', u: stamp() });
   delete state.removed[type][item.id];
@@ -228,7 +235,6 @@ function add(item, type = state.type, { silent = false } = {}) {
   saveLists();
   if (!silent) { toast(`« ${item.title} » ajouté`); offerPush(); }
   render();
-  fetchReco(type, item.id);
   return true;
 }
 
@@ -268,7 +274,7 @@ function quickLike(id, like, type) {
   if (!item) {
     const found = state.index.get(k(id, type));
     if (!found) return;
-    add({ ...found, status: 'seen' }, type, { silent: true });
+    if (!add({ ...found, status: 'seen' }, type, { silent: true })) return;
     item = state.lists[type].find((i) => i.id === id);
     offerPush();
   }
@@ -284,7 +290,7 @@ function chooseStatus(id, status, type) {
   if (inList(id, type)) return setStatus(id, status, type);
   const item = state.index.get(k(id, type));
   if (!item) return;
-  add({ ...item, status }, type, { silent: true });
+  if (!add({ ...item, status }, type, { silent: true })) return;
   toast(`« ${shortTitle(item.title)} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`, undoAction(id, type, null, item.title));
   offerPush();
 }
@@ -379,10 +385,6 @@ function undoLast() {
   if (u.steps.length) armUndo();
   else { state.undo = null; clearInterval(undoTimer); }
   restore(items, u.type);
-}
-
-function toggle(item, type = state.type) {
-  inList(item.id, type) ? remove(item.id, type) : add(item, type);
 }
 
 function setType(type) {
@@ -680,7 +682,6 @@ function renderPage() {
   // Ma liste
   const fullList = [...state.lists[type]].sort(byRating);
   el.listCount.textContent = fullList.length ? `${fullList.length} titre${fullList.length > 1 ? 's' : ''}` : '';
-  el.myList.classList.add('as-grid'); // Ma liste : toujours en grille
 
   // Filtre de Ma liste : Tout / À voir / Déjà vu
   const lf = state.listFilter[type];
@@ -722,7 +723,6 @@ function renderPage() {
     : fullList.length
       ? `<div class="empty">Aucun titre « ${{ todo: 'À voir', seen: 'Déjà vu', wait: 'À classer' }[lfNow]} » pour l'instant.<br>Classe tes titres avec l'interrupteur « À voir / Déjà vu » en bas des affiches.</div>`
       : `<div class="empty">${LABEL[type].empty}<button class="btn ghost empty-import" data-import><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Importer mon historique Netflix</button></div>`);
-  requestAnimationFrame(updateListProgress);
 
   // Colonne de droite : équivalents du titre sélectionné, sinon toutes les recommandations
   // le sélecteur en haut nomme déjà la page : titre seulement pour les équivalents d'un titre
@@ -1278,7 +1278,7 @@ el.sheet.addEventListener('click', (e) => {
     if (!item) return;
     if (inList(id, type)) setStatus(id, status, type);
     else {
-      add({ ...item, status }, type, { silent: true });
+      if (!add({ ...item, status }, type, { silent: true })) return;
       toast(`« ${item.title} » ajouté : ${status === 'seen' ? 'déjà vu' : 'à voir'}`);
     }
     setHTML($('#sheetActions'), sheetActions(item, type));
@@ -1421,7 +1421,6 @@ function selectItem(id) {
 $('#recoReset').addEventListener('click', () => selectItem(null));
 
 
-// Mobile : fine ligne de progression sous la rangée (où on en est, et quand on arrive au bout)
 // Défilement : la suite de Ma liste et des recommandations s'affiche avant d'arriver en bas
 function loadMore(entries) {
   const hit = entries.find((en) => en.isIntersecting);
@@ -1438,23 +1437,6 @@ function watchMore() {
   // « Afficher plus » seulement quand des titres sont déjà prêts ; sinon il reste un bouton à toucher
   document.querySelectorAll('[data-list-more], [data-more][data-auto]').forEach((n) => moreObserver.observe(n));
 }
-
-function updateListProgress() {
-  const r = el.myList;
-  const bar = $('#listProgress');
-  const max = r.scrollWidth - r.clientWidth;
-  const show = !r.classList.contains('as-grid') && max > 4 && !el.home.hidden;
-  bar.hidden = !show;
-  if (!show) return;
-  const size = Math.max(12, (r.clientWidth / r.scrollWidth) * 100);
-  const pos = Math.min(1, Math.max(0, r.scrollLeft / max)) * (100 - size);
-  const thumb = bar.firstElementChild;
-  thumb.style.width = size + '%';
-  thumb.style.transform = `translateX(${(pos / size) * 100}%)`;
-  bar.classList.toggle('end', r.scrollLeft >= max - 4);
-}
-el.myList.addEventListener('scroll', () => requestAnimationFrame(updateListProgress), { passive: true });
-window.addEventListener('resize', () => requestAnimationFrame(updateListProgress));
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const view = b.dataset.view || 'list';
@@ -2082,7 +2064,7 @@ async function loadUpcoming() {
       const g = topGenres(list);
       if (g.length) params.with_genres = g.join('|');
       const pages = await Promise.all([1, 2].map((page) =>
-        tmdb(`/discover/${type}`, { ...params, page }).catch(() => ({ results: [] }))));
+        tmdb(`/discover/${type}`, { ...params, page })));
       const taste = tasteProfile(list);
       const seen = new Set();
       res[type] = pages.flatMap((p) => p.results).map(norm)
@@ -2092,6 +2074,9 @@ async function loadUpcoming() {
     }
     upcoming = res;
     store.set('upcoming', res);
+  } catch {
+    // panne : on garde l'ancienne liste, nouvel essai dans 10 min (rien d'enregistré sur l'appareil)
+    upcoming = { movie: [], tv: [], ...upcoming, sig, t: Date.now() - UPCOMING_TTL + 10 * 60 * 1000 };
   } finally {
     upcomingLoading = false;
     if (state.view === 'agenda') render();
@@ -2116,7 +2101,6 @@ function upcomingEvents() {
   return out;
 }
 
-let agendaShown = []; // évènements datés affichés (pour l'export calendrier)
 function renderAgenda() {
   const events = agendaEvents();
   const loading = agendaPending.size > 0;
@@ -2134,7 +2118,6 @@ function renderAgenda() {
   const waiting = forYou ? [] : state.agendaFilter === 'all' || state.agendaFilter === 'season'
     ? events.filter((e) => e.kind === 'waiting').sort((a, b) => a.item.title.localeCompare(b.item.title, 'fr'))
     : [];
-  agendaShown = dated;
 
   let html = '';
   let month = '';
@@ -2173,7 +2156,6 @@ function renderAgenda() {
   setHTML(el.agendaBody, html);
 }
 
-// Export .ics : ajoute les dates à l'agenda du téléphone (Google Agenda, Apple Calendrier…)
 // ---------- Évènement d'agenda complet : résumé, note, plateformes, bande-annonce, affiche ----------
 const SITE = 'https://pandou.salutalex.fr/';
 const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -2203,7 +2185,7 @@ async function eventInfo(e) {
   return { d, trailer, subs };
 }
 
-// lignes de description (texte) communes à Google Agenda et au fichier .ics
+// lignes de description (texte) pour Google Agenda
 function eventLines(e, info) {
   const { tag, what } = agendaLabel(e);
   const label = ['cinema', 'vod', 'film'].includes(e.kind) ? `${tag} ${what}` : [tag, what].filter(Boolean).join(' · ');
@@ -2258,58 +2240,6 @@ async function addToGoogleCalendar(e) {
   if (win) win.location.replace(url);
   else location.href = url;
 }
-
-// Export .ics : toutes les dates affichées d'un coup (Google Agenda, Apple Calendrier, Outlook…)
-async function exportICS() {
-  if (!agendaShown.length) return;
-  toast('Préparation du calendrier…');
-  const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/[;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
-  // lignes de 75 octets max (norme iCalendar)
-  const fold = (line) => {
-    const out = [];
-    let cur = '';
-    for (const ch of line) {
-      if (new TextEncoder().encode(cur + ch).length > (out.length ? 74 : 75)) { out.push(cur); cur = ''; }
-      cur += ch;
-    }
-    out.push(cur);
-    return out.join('\r\n ');
-  };
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const infos = await Promise.all(agendaShown.map(eventInfo));
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Popcorn//Agenda//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Popcorn'];
-  agendaShown.forEach((e, i) => {
-    const L = eventLines(e, infos[i]);
-    const d = parseDay(e.date);
-    const end = new Date(d); end.setDate(end.getDate() + 1);
-    const desc = [L.head, [L.vote, L.genres].filter(Boolean).join(' · '), '', L.overview, '',
-      L.where ? `Où regarder : ${L.where}` : '',
-      L.trailer ? `Bande-annonce (${L.trailer.lang}) : ${L.trailer.url}` : '',
-      L.poster ? `Affiche : ${L.poster}` : '',
-      `Fiche : ${L.tmdb}`].filter((x, j, arr) => x !== '' || (j > 0 && arr[j - 1] !== '')).join('\n').trim();
-    lines.push('BEGIN:VEVENT',
-      `UID:${e.type}-${e.item.id}-${ymd(d)}-${e.kind}@pandou.salutalex.fr`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${ymd(d)}`,
-      `DTEND;VALUE=DATE:${ymd(end)}`,
-      `SUMMARY:${icsEsc(eventTitle(e))}`,
-      `DESCRIPTION:${icsEsc(desc)}`,
-      ...(L.where ? [`LOCATION:${icsEsc(L.where)}`] : []),
-      `URL:${L.tmdb}`,
-      ...(L.poster ? [`ATTACH;FMTTYPE=image/jpeg:${L.poster}`] : []), // affiche (Apple Calendrier, Outlook)
-      'TRANSP:TRANSPARENT',
-      'END:VEVENT');
-  });
-  lines.push('END:VCALENDAR');
-  const url = URL.createObjectURL(new Blob([lines.map(fold).join('\r\n')], { type: 'text/calendar;charset=utf-8' }));
-  const link = Object.assign(document.createElement('a'), { href: url, download: 'popcorn-agenda.ics' });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast(`${agendaShown.length} date${agendaShown.length > 1 ? 's' : ''} exportée${agendaShown.length > 1 ? 's' : ''}`);
-}
-
 // ---------- Import Netflix ----------
 // Fichiers acceptés :
 //  - NetflixViewingHistory.csv (page Historique de visionnage) : Title, Date
@@ -2469,6 +2399,7 @@ el.impGo.addEventListener('click', async () => {
   let done = 0;
   const added = { movie: 0, tv: 0 };
   const missing = [];
+  let full = 0;    // liste pleine : pas ajoutés
   let skipped = 0; // titres que tu avais retirés de ta liste : pas remis
 
   await Promise.all(candidates.map(async (c) => {
@@ -2478,6 +2409,7 @@ el.impGo.addEventListener('click', async () => {
       else if (m) {
         // vient de l'historique Netflix : déjà vu
         if (add({ ...m.item, src: 'netflix', status: 'seen' }, m.type, { silent: true })) added[m.type]++;
+        else if (!inList(m.item.id, m.type)) full++;
         else markNetflix(m.type, m.item.id); // déjà dans la liste : on ajoute juste l'icône et le statut
       }
       else missing.push(c.query);
@@ -2493,7 +2425,8 @@ el.impGo.addEventListener('click', async () => {
   el.impResult.innerHTML = `
     <p class="big">${total} titre${total > 1 ? 's' : ''} ajouté${total > 1 ? 's' : ''}</p>
     <p class="muted">${added.movie} film${added.movie > 1 ? 's' : ''} · ${added.tv} série${added.tv > 1 ? 's' : ''}
-      ${total + skipped < candidates.length - missing.length ? ' · les autres étaient déjà dans ta liste' : ''}</p>
+      ${total + skipped + full < candidates.length - missing.length ? ' · les autres étaient déjà dans ta liste' : ''}</p>
+    ${full ? `<p class="muted">${full} titre${full > 1 ? 's' : ''} non ajouté${full > 1 ? 's' : ''} : liste pleine (${LIST_MAX} au maximum).</p>` : ''}
     ${skipped ? `<p class="muted">${skipped} titre${skipped > 1 ? 's' : ''} que tu avais retiré${skipped > 1 ? 's' : ''} de ta liste ${skipped > 1 ? 'n’ont pas été remis' : 'n’a pas été remis'}.</p>` : ''}
     ${missing.length ? `
       <details>
@@ -2576,6 +2509,7 @@ async function api(action, body, { keepalive = false } = {}) {
 }
 
 function saveLists() {
+  fetchLiked(); // titre tout juste aimé : ses recommandations
   if (state.user) pushLists();
   else store.set('lists', state.lists); // mode local (sans serveur)
 }
@@ -2682,7 +2616,7 @@ function adoptLists(lists) {
   const next = { movie: lists.movie || [], tv: lists.tv || [] };
   if (JSON.stringify(next) === JSON.stringify(state.lists)) return;
   state.lists = next;
-  for (const t of ['movie', 'tv']) for (const i of next[t]) fetchReco(t, i.id); // recos des titres ajoutés ailleurs
+  fetchLiked(); // titres aimés sur un autre appareil
   render();
 }
 
@@ -2764,11 +2698,28 @@ async function showLogin(error = '', withGoogle = true) {
 async function onGoogleCredential({ credential }) {
   authError('');
   try {
-    await enter(await api('login', { credential }));
-    if (state.user && !state.user.pseudo) setTimeout(() => openPseudo(true), 600); // nouveau : on choisit son pseudo
+    const user = await api('login', { credential });
+    if (!user.pseudo) store.set('askPseudo', true); // nouveau : on choisit son pseudo
+    // un compte était déjà affiché dans cette page : on repart de zéro (amis, fiches, erreurs en mémoire)
+    if (appStarted) return location.reload();
+    await enter(user);
   } catch (e) {
     authError('Connexion refusée : ' + e.message);
   }
+}
+
+// Ajoute à une liste les changements de la boîte d'envoi (le plus récent gagne)
+function mergeBox(lists, box) {
+  const out = { movie: [...(lists.movie || [])], tv: [...(lists.tv || [])] };
+  for (const t of ['movie', 'tv']) {
+    for (const it of box.lists?.[t] || []) {
+      const i = out[t].findIndex((x) => x.id === it.id);
+      if (i < 0) out[t].push(it); else if ((it.u || 0) >= (out[t][i].u || 0)) out[t][i] = it;
+    }
+    const rm = box.removed?.[t] || {};
+    out[t] = out[t].filter((x) => !(x.id in rm) || (x.u || 0) > rm[x.id]);
+  }
+  return out;
 }
 
 async function enter(user) {
@@ -2778,6 +2729,13 @@ async function enter(user) {
   } catch (e) {
     return e.status === 401 ? showLogin() : showOffline();
   }
+  // autre compte sur cet appareil : ne reprend ni les plateformes ni les notifications du précédent
+  if (store.get('lastUser', store.get('me', null)?.email) !== user.email) {
+    setPlats([], 0);
+    localStorage.removeItem('cineradar.pushSig2');
+    await dropPush();
+  }
+  store.set('lastUser', user.email);
   state.user = user;
   store.set('me', user); // affichage immédiat aux prochaines ouvertures
   // changements faits ici mais jamais arrivés au serveur (réseau coupé, appli fermée) : on les envoie d'abord
@@ -2791,9 +2749,11 @@ async function enter(user) {
     } catch { /* on garde la boîte : nouvel essai à la prochaine modification ou ouverture */ }
   }
   snapServer(lists);
-  state.lists = { movie: lists.movie || [], tv: lists.tv || [] };
-  state.cal = new Set(lists.cal || []);
-  for (const t of ['movie', 'tv']) state.gone[t] = new Set(lists.gone?.[t] || []);
+  // envoi raté, ou titre modifié pendant l'envoi : ces changements restent affichés (et repartiront)
+  const left = store.get(outboxKey(), null);
+  state.lists = left ? mergeBox(lists, left) : { movie: lists.movie || [], tv: lists.tv || [] };
+  state.cal = new Set([...(lists.cal || []), ...(left?.cal || [])]);
+  for (const t of ['movie', 'tv']) state.gone[t] = new Set([...(lists.gone?.[t] || []), ...Object.keys(left?.removed?.[t] || {}).map(Number)]);
   syncedAt = Date.now();
 
   // Première connexion : on reprend la liste créée sans compte sur cet appareil
@@ -2817,12 +2777,16 @@ async function enter(user) {
   hideSplash();
   document.body.classList.remove('locked');
   renderUser();
-  if (!appStarted) startApp(); else render();
+  if (!appStarted) startApp(); else { fetchLiked(); render(); }
   booting = false;
   if (hasOutbox()) flushLists(); // modifiés pendant le démarrage
   restoreNav();
   autoClassify();
   if (state.user && fr.list === null) loadFriends(); // demandes d'ami : pastille sur l'onglet « Amis »
+  if (store.get('askPseudo', false)) {
+    localStorage.removeItem('cineradar.askPseudo');
+    if (!user.pseudo) setTimeout(() => openPseudo(true), 600);
+  }
   setTimeout(offerInstall, 4000); // proposition d'installer l'appli, sans gêner l'arrivée
   initPush();
   pullPrefs();
@@ -2853,6 +2817,7 @@ function renderUser() {
 async function logout() {
   el.userMenu.hidden = true;
   if (pushTimer || pushing) await flushLists(); // envoie la dernière modification en attente
+  await dropPush(); // plus de notifications de ce compte sur cet appareil
   try { await api('logout', {}); } catch { /* le cookie expirera de lui-même */ }
   window.google?.accounts?.id?.disableAutoSelect();
   showLogin();
@@ -2976,9 +2941,7 @@ function startApp() {
   appStarted = true;
   render();
   loadGenres();
-  // charge les recos manquantes : catégorie active d'abord
-  const other = state.type === 'movie' ? 'tv' : 'movie';
-  for (const t of [state.type, other]) for (const i of state.lists[t]) fetchReco(t, i.id);
+  fetchLiked();
   backfillGenres();
 }
 
@@ -3002,16 +2965,8 @@ function startFromCache() {
   const cache = store.get('listsCache', null);
   if (!me?.email || !cache) return;
   state.user = me;
-  const lists = { movie: [...(cache.movie || [])], tv: [...(cache.tv || [])] };
   const box = store.get(outboxKey(), null);
-  if (box) for (const t of ['movie', 'tv']) {
-    for (const it of box.lists?.[t] || []) {
-      const i = lists[t].findIndex((x) => x.id === it.id);
-      if (i < 0) lists[t].push(it); else lists[t][i] = it;
-    }
-    const rm = box.removed?.[t] || {};
-    lists[t] = lists[t].filter((x) => !(x.id in rm) || (x.u || 0) > rm[x.id]);
-  }
+  const lists = mergeBox(cache, box || {});
   for (const t of ['movie', 'tv']) serverSnap[t] = new Map((cache[t] || []).map((i) => [i.id, sig(i)]));
   state.lists = lists;
   state.cal = new Set(cache.cal || []);
@@ -3085,6 +3040,7 @@ function showOffline() {
 const NAV_KEY = 'cineradar.nav';
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 function saveNav() {
+  if (!state.user) return sessionStorage.removeItem(NAV_KEY); // déconnecté : rien pour le compte suivant
   try {
     sessionStorage.setItem(NAV_KEY, JSON.stringify({
       view: state.view, type: state.type, section: state.section, selected: state.selected,
@@ -3117,6 +3073,8 @@ function restoreNav() {
   const nav = savedNav;
   savedNav = null;
   if (!nav) return;
+  // titres sélectionnés dans Ma liste : leurs équivalents ne sont pas chargés d'avance
+  for (const t of ['movie', 'tv']) if (state.selected[t]) fetchReco(t, state.selected[t]);
   if (nav.q) { el.q.value = nav.q; showSearch(true); runSearch(); }
   if (nav.sheet?.item) openSheet(nav.sheet.item, nav.sheet.type);
   if (nav.y > 0) {
@@ -3338,6 +3296,17 @@ async function initPush() {
   renderNotifBox();
 }
 
+// Coupe les notifications de cet appareil (déconnexion, changement de compte)
+async function dropPush() {
+  if (!pushSupported()) return;
+  try {
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    if (!sub) return;
+    await api('push-unsub', { endpoint: sub.endpoint }).catch(() => {}); // hors ligne : l'adresse coupée ci-dessous suffit
+    await sub.unsubscribe();
+  } catch { /* pas d'abonnement */ } finally { pushSub = null; }
+}
+
 $('#notifBox').addEventListener('click', (e) => { if (e.target.closest('[data-push-on]')) enablePush(); });
 
 // Menu du compte : dernière vérification des sorties par le serveur (tâche planifiée de 9 h)
@@ -3538,11 +3507,6 @@ $('#pseudoForm').addEventListener('submit', async (e) => {
 $('#pseudoBtn').addEventListener('click', () => openPseudo());
 
 // ----- Onglet « Amis » (barre du bas, avant Agenda) -----
-function openFriends() {
-  el.userMenu.hidden = true;
-  closeSheet();
-  if (state.view !== 'friends') goView('friends');
-}
 async function loadFriends() {
   if (fr.loading) return;
   fr.loading = true;

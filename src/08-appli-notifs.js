@@ -142,6 +142,17 @@ async function initPush() {
   renderNotifBox();
 }
 
+// Coupe les notifications de cet appareil (déconnexion, changement de compte)
+async function dropPush() {
+  if (!pushSupported()) return;
+  try {
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    if (!sub) return;
+    await api('push-unsub', { endpoint: sub.endpoint }).catch(() => {}); // hors ligne : l'adresse coupée ci-dessous suffit
+    await sub.unsubscribe();
+  } catch { /* pas d'abonnement */ } finally { pushSub = null; }
+}
+
 $('#notifBox').addEventListener('click', (e) => { if (e.target.closest('[data-push-on]')) enablePush(); });
 
 // Menu du compte : dernière vérification des sorties par le serveur (tâche planifiée de 9 h)

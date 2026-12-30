@@ -23,6 +23,15 @@ $cfg = is_file($cfgFile) ? require $cfgFile : [];
 $key = (string) ($cfg['tmdb_key'] ?? '');
 if ($key === '') bye(503, 'Clé TMDB absente du serveur (api-config.php : tmdb_key)');
 
+// réservé aux personnes connectées : même cookie signé que api.php
+// shortcut: ne vérifie pas « Déconnecter mes autres appareils », à ajouter si le relais donne un jour accès à des données privées
+$raw = is_string($_COOKIE['cr_auth'] ?? null) ? $_COOKIE['cr_auth'] : '';
+[$payload, $sig] = array_pad(explode('.', $raw, 2), 2, '');
+$secret = (string) ($cfg['secret'] ?? '');
+$good = rtrim(strtr(base64_encode(hash_hmac('sha256', $payload, $secret, true)), '+/', '-_'), '=');
+$user = json_decode((string) base64_decode(strtr($payload, '-_', '+/')), true);
+if (strlen($secret) < 32 || !hash_equals($good, $sig) || ($user['exp'] ?? 0) < time()) bye(401, 'Non connecté');
+
 // adresses utilisées par l'appli, et rien d'autre
 $path = (string) ($_GET['p'] ?? '');
 $ok = '#^/(search/(multi|tv|movie)'

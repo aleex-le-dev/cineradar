@@ -1388,22 +1388,6 @@ dialog.confirm p.muted { font-size: 14px; margin-bottom: 20px; }
 .text-btn.ghost-btn:hover { background: var(--line-2); }
 
 /* ---------- Mobile : ligne de progression sous la rangée ---------- */
-.list-progress {
-  height: 3px;
-  margin: -20px 0 26px;
-  border-radius: 999px;
-  background: var(--line);
-  overflow: hidden;
-}
-.list-progress span {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--muted);
-  transition: background .3s;
-}
-.list-progress.end span { background: var(--accent); } /* au bout de la liste */
-@media (min-width: 600px) { .list-progress { display: none; } } /* tablette / ordinateur : vraie barre de défilement */
 
 /* ---------- Bandeau « N titres à classer » ---------- */
 .classify-banner {

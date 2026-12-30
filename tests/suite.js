@@ -10,6 +10,7 @@
   async function run() {
     // --- démarrage
     check('connecté et liste chargée', state.user?.name === 'Test' && state.lists.tv.length === 2, JSON.stringify(state.user));
+    check('Ma liste en grille', el.myList.matches('.rail.as-grid'));
     check('mes plateformes reprises du compte', state.plats.has('canal'));
     const covered = [...document.querySelectorAll('.tab')].filter((b) => {
       const r = b.getBoundingClientRect();
@@ -305,7 +306,7 @@
     await wait(300);
     check('pseudo enregistré', SRV.pseudo === 'Testeur' && state.user.pseudo === 'Testeur' && !$1('#pseudoDialog').open);
     check('pseudo dans le menu et les paramètres', $1('#userMenu .who').textContent.includes('@Testeur') && $1('#setPseudo').textContent === 'Testeur' && $1('#pseudoBtn').textContent === 'Modifier');
-    openFriends();
+    goView('friends');
     await wait(300);
     $1('.tab[data-view="friends"]').click();
     await wait(300);
@@ -327,6 +328,7 @@
     $1('[data-fr-type="tv"]').click();
     $1('#frBody [data-status="todo"]').click();
     await wait(100);
+    renderNow();
     check("série de l'ami ajoutée à ma liste « À voir »", tv(1396)?.status === 'todo' && $1('#frBody .st.on')?.textContent === 'À voir', [tv(1396)?.status, $1('#frBody .st.on')?.textContent, $1('#frBody .status-toggle')?.outerHTML.slice(0,300)].join(' / '));
     check('liste de l’ami : tous ses titres aimés, sans filtre', !$1('[data-fr-unseen]') && $1('#frBody .tile .name')?.textContent === 'Breaking Bad');
     remove(1396, 'tv'); state.undo = null;
@@ -395,6 +397,56 @@
       && getComputedStyle(document.body).backgroundColor === 'rgb(244, 244, 247)', getComputedStyle(document.body).backgroundColor);
     $1('[data-theme-set="dark"]').click();
     check('retour au sombre', !document.documentElement.dataset.theme && getComputedStyle(document.body).backgroundColor === 'rgb(10, 10, 12)');
+
+    // --- envoi raté au démarrage : les changements en attente ne sont pas perdus
+    {
+      await flushLists();
+      const me = state.user, real = window.fetch;
+      const down = (what) => { window.fetch = (u, o) => (String(u).includes(what) ? Promise.resolve(new Response('{"error":"panne"}', { status: 500 })) : real(u, o)); };
+      state.lists.movie.push({ id: 990001, title: 'Hors ligne', year: '2020', poster: null, vote: 5, votes: 1, genres: [28], status: 'todo', u: stamp() });
+      const gone = state.lists.movie.find((i) => i.id !== 990001);
+      if (gone) { state.lists.movie = state.lists.movie.filter((i) => i !== gone); state.removed.movie[gone.id] = stamp(); }
+      writeOutbox();
+      down('action=save');
+      await enter(me);
+      await wait(50);
+      check('envoi raté : le changement reste affiché et en attente', inList(990001, 'movie') && !(gone && inList(gone.id, 'movie')) && store.get(outboxKey(), null)?.lists.movie.some((i) => i.id === 990001));
+      window.fetch = real;
+      await flushLists();
+      check('puis il arrive au serveur', SRV.lists.movie.some((i) => i.id === 990001) && !hasOutbox());
+
+      // --- recommandations : gardées à la déconnexion, titres aimés seulement
+      const keep = state.reco, lists = state.lists;
+      state.lists = { movie: [{ id: 1, status: 'seen', like: 1 }, { id: 2, status: 'todo' }], tv: [] };
+      state.reco = { 'movie:1': { v: 3, t: Date.now(), items: [] }, 'movie:2': { v: 3, t: Date.now(), items: [] } };
+      saveReco();
+      check('recommandations gardées : titres aimés seulement', Object.keys(store.get('reco', {})).join() === 'movie:1' && !!state.reco['movie:2']);
+      state.user = null; state.lists = { movie: [], tv: [] };
+      saveReco();
+      check('déconnexion : recommandations gardées', Object.keys(store.get('reco', {})).join() === 'movie:1');
+      state.user = me; state.reco = keep;
+
+      // --- « À venir pour toi » : une panne n'est pas enregistrée
+      const up = upcoming;
+      state.lists = { movie: [{ id: 1, status: 'seen', like: 1, genres: [28] }], tv: [] };
+      upcoming = null; localStorage.removeItem('cineradar.upcoming');
+      down('tmdb.php');
+      await loadUpcoming();
+      check('panne TMDB : « À venir » vide non enregistré, nouvel essai bientôt', !store.get('upcoming', null) && Date.now() - upcoming.t > UPCOMING_TTL - 11 * 60000);
+      window.fetch = real; upcoming = up;
+
+      // --- liste pleine : refus clair
+      state.lists = { movie: Array.from({ length: LIST_MAX }, (_, i) => ({ id: i + 1, status: 'todo' })), tv: [] };
+      check('liste pleine : ajout refusé avec un message', add({ id: 990002, title: 'Trop' }, 'movie') === false && /pleine/.test(el.toast.textContent));
+      state.lists = lists;
+
+      // --- autre compte sur le même appareil : ses plateformes, pas celles du précédent
+      setPlats(['netflix'], stamp());
+      SRV.prefs = { plats: [], u: 0 };
+      await enter({ ...me, email: 'autre@example.com' });
+      await wait(1200);
+      check('changement de compte : plateformes non recopiées', !state.plats.size && !SRV.prefs.plats.length, JSON.stringify(SRV.prefs));
+    }
 
     check('aucune erreur JavaScript', !window.__errors?.length, (window.__errors || []).join(' | '));
   }
